@@ -23,6 +23,7 @@ import Heatmap from '../components/charts/Heatmap';
 import RatingChart from '../components/charts/RatingChart';
 import DifficultyChart from '../components/charts/DifficultyChart';
 import TopicBars from '../components/charts/TopicBars';
+import { useAuth } from '../context/AuthContext';
 import { useCountdown } from '../hooks/useCountdown';
 import { useCountUp } from '../hooks/useCountUp';
 import { fetchDashboardSummary } from '../data/mockService';
@@ -30,6 +31,7 @@ import { DEMO_USER } from '../data/mockUser';
 import { formatTimeAgo, getVerdictBadgeClass } from '../lib/format';
 
 export default function Dashboard() {
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [syncingPlatform, setSyncingPlatform] = useState(null);
@@ -58,7 +60,7 @@ export default function Dashboard() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <div className="h-8 w-48 bg-[#EDEDEA] rounded animate-pulse" />
+        <div className="h-8 w-48 bg-app-hover rounded animate-pulse" />
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="h-28 bg-white border border-app-border rounded-card animate-pulse" />
@@ -72,21 +74,21 @@ export default function Dashboard() {
     <div className="space-y-8">
       {/* ─── Top Header & Greeting ─── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-ink">
-              Welcome back, {DEMO_USER.name} 👋
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="max-w-full break-words text-xl font-bold tracking-tight text-ink">
+              Welcome back{user?.name ? `, ${user.name}` : ''} 👋
             </h1>
             <Badge variant="accent" size="xs">
-              Candidate Master
+              Sample data
             </Badge>
           </div>
           <p className="text-xs text-ink-secondary mt-0.5">
-            Synchronized CP intelligence across Codeforces and AtCoder • 19-day active streak
+            Preview of practice activity, contests, and progress.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Link to="/coach">
             <Button variant="secondary" size="sm" leftIcon={<Zap size={13} className="text-accent" />}>
               Ask AI Coach
@@ -101,7 +103,7 @@ export default function Dashboard() {
       </div>
 
       {/* ─── "Today" Focus Banner ─── */}
-      <Card className="p-5 bg-gradient-to-r from-white via-white to-blue-50/40 border-app-border">
+      <Card className="p-5 bg-gradient-to-r from-app-card to-accent-subtle/40 border-app-border">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
           {/* Daily Goal Ring */}
           <div className="flex items-center gap-4">

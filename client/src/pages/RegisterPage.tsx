@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 import OAuthButtons from '../components/auth/OAuthButtons';
@@ -54,14 +54,12 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-app-bg px-4 py-10">
-      <section className="w-full max-w-md space-y-6 rounded-xl border border-app-border bg-white p-6 shadow-card sm:p-8">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-app-bg px-4 py-8">
+      <Link to="/" className="text-base font-bold tracking-tight text-accent">CodeONE</Link>
+      <section className="w-full max-w-md space-y-6 rounded-xl border border-app-border bg-app-card p-6 shadow-card sm:p-8">
         <header className="space-y-2 text-center">
-          <Link to="/" className="text-sm font-bold tracking-tight text-ink">
-            CodeONE
-          </Link>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Create your account</h1>
-          <p className="text-sm text-ink-secondary">One account for your competitive programming journey.</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Create your CodeONE account</h1>
+          <p className="text-sm text-ink-secondary">Set up a personal workspace for practice, contests and review.</p>
         </header>
 
         {apiError && (
@@ -71,7 +69,14 @@ export default function RegisterPage() {
           </Alert>
         )}
 
-        <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
+        <OAuthButtons />
+        <div className="flex items-center gap-3 text-xs text-ink-secondary">
+          <span aria-hidden className="h-px flex-1 bg-app-border" />
+          or sign up with email
+          <span aria-hidden className="h-px flex-1 bg-app-border" />
+        </div>
+
+        <form className="space-y-3" onSubmit={handleSubmit(onSubmit)} noValidate>
           <input type="hidden" {...register('timezone')} />
 
           <div className="space-y-2">
@@ -153,22 +158,12 @@ export default function RegisterPage() {
             )}
           </div>
 
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {isSubmitting && <LoaderCircle aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />}
+          <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
+            {isSubmitting && <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />}
             {isSubmitting ? 'Creating account…' : 'Create account'}
           </Button>
         </form>
 
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center" aria-hidden="true">
-            <span className="w-full border-t border-app-border" />
-          </div>
-          <div className="relative flex justify-center">
-            <span className="bg-white px-2 text-xs text-ink-muted">Or sign up with</span>
-          </div>
-        </div>
-
-        <OAuthButtons />
         <p className="text-center text-sm text-ink-secondary">
           Already have an account?{' '}
           <Link className="font-medium text-accent hover:underline" to="/login">
