@@ -303,7 +303,7 @@ async function triggerAccountSync(userId, platformAccountId, options = {}) {
   try {
     syncLog = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`
-        SELECT pg_advisory_xact_lock(${SYNC_LOCK_NAMESPACE}, hashtext(${platformAccountId}))
+        SELECT pg_advisory_xact_lock(${SYNC_LOCK_NAMESPACE}::integer, hashtext(${platformAccountId}))
       `;
 
       const activeDbSync = await tx.syncLog.findFirst({

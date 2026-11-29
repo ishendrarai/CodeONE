@@ -39,6 +39,7 @@ interface AuthContextValue {
   accessToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  updateProfile: (profile: AuthUser) => void;
   login: (credentials: AuthCredentials) => Promise<AuthUser>;
   register: (registrationData: RegistrationData) => Promise<AuthUser>;
   logout: () => Promise<void>;
@@ -234,18 +235,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return session.user;
   }, []);
 
+  const updateProfile = useCallback((profile: AuthUser) => {
+    setUser((current) => current?.id === profile.id ? {
+      ...current,
+      name: profile.name,
+      avatarUrl: profile.avatarUrl,
+    } : current);
+  }, []);
+
   const value = useMemo(
     () => ({
       user,
       accessToken,
       isAuthenticated: Boolean(user && accessToken),
       isLoading,
+      updateProfile,
       login,
       register,
       logout,
       hydrateOAuthSession,
     }),
-    [user, accessToken, isLoading, login, register, logout, hydrateOAuthSession],
+    [user, accessToken, isLoading, updateProfile, login, register, logout, hydrateOAuthSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

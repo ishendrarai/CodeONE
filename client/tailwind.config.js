@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
@@ -8,24 +9,26 @@ export default {
     extend: {
       colors: {
         app: {
-          bg: '#FAFAF8',
-          card: '#FFFFFF',
-          border: '#E5E5E0',
-          'border-strong': '#D4D4CE',
-          hover: '#F4F4F0',
+          'bg': 'rgb(var(--bg-app) / <alpha-value>)',
+          'card': 'rgb(var(--bg-surface) / <alpha-value>)',
+          'sidebar': 'rgb(var(--bg-sidebar) / <alpha-value>)',
+          'border': 'rgb(var(--border-subtle) / <alpha-value>)',
+          'border-strong': 'rgb(var(--border-strong) / <alpha-value>)',
+          'hover': 'rgb(var(--bg-hover) / <alpha-value>)',
         },
         ink: {
-          DEFAULT: '#0B0B0F',
-          secondary: '#52525B',
-          muted: '#8E8E93',
-          faint: '#C4C4C0',
+          'DEFAULT': 'rgb(var(--text-ink) / <alpha-value>)',
+          'secondary': 'rgb(var(--text-secondary) / <alpha-value>)',
+          'muted': 'rgb(var(--text-muted) / <alpha-value>)',
+          'faint': 'rgb(var(--text-faint) / <alpha-value>)',
         },
         accent: {
-          DEFAULT: '#0052FF',
-          hover: '#0043D6',
-          subtle: '#EFF4FF',
-          border: '#BFDBFE',
-          dark: '#003199',
+          'DEFAULT': 'rgb(var(--accent) / <alpha-value>)',
+          'action': 'rgb(var(--accent-action) / <alpha-value>)',
+          'hover': 'rgb(var(--accent-hover) / <alpha-value>)',
+          'subtle': 'rgb(var(--accent-subtle) / <alpha-value>)',
+          'border': 'rgb(var(--accent-border) / <alpha-value>)',
+          'dark': 'rgb(var(--accent) / <alpha-value>)',
         },
         // Semantic status (non-neon)
         verdict: {
@@ -49,7 +52,7 @@ export default {
         },
         // Heatmap single-hue ramp from accent
         heat: {
-          0: '#EDEDEA',
+          0: 'rgb(var(--bg-hover) / <alpha-value>)',
           1: '#D4E2FF',
           2: '#93BAFF',
           3: '#4285FF',

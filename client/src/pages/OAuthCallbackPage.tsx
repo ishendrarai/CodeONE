@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import AuthStatus from '../components/auth/AuthStatus';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
@@ -47,10 +47,5 @@ export default function OAuthCallbackPage() {
       );
   }, [hydrateOAuthSession, location.hash, location.search, navigate]);
 
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-app-bg text-ink">
-      <LoaderCircle aria-hidden="true" className="h-8 w-8 animate-spin text-accent" />
-      <p className="text-sm text-ink-secondary" role="status">Completing sign-in…</p>
-    </main>
-  );
+  return <AuthStatus title="Finishing sign-in" description="CodeONE is verifying your sign-in with the identity provider." />;
 }

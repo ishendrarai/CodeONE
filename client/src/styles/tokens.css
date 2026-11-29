@@ -1,16 +1,40 @@
 :root {
-  --bg-app: #FAFAF8;
-  --bg-surface: #FFFFFF;
-  --border-subtle: #E5E5E0;
-  --border-strong: #D4D4CE;
-  --text-ink: #0B0B0F;
-  --text-secondary: #52525B;
-  --text-muted: #8E8E93;
-  --accent: #0052FF;
-  --accent-hover: #0043D6;
-  --accent-subtle: #EFF4FF;
-  --accent-border: #BFDBFE;
+  color-scheme: light;
+  --bg-app: 237 246 252;
+  --bg-surface: 255 255 255;
+  --bg-sidebar: 229 240 251;
+  --bg-hover: 228 238 249;
+  --border-subtle: 208 220 231;
+  --border-strong: 170 190 209;
+  --text-ink: 21 35 55;
+  --text-secondary: 66 86 107;
+  --text-muted: 88 108 129;
+  --text-faint: 99 119 139;
+  --accent: 0 95 191;
+  --accent-action: 0 107 206;
+  --accent-hover: 0 89 177;
+  --accent-subtle: 222 237 252;
+  --accent-border: 181 210 241;
 
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --bg-app: 16 27 43;
+  --bg-surface: 24 37 55;
+  --bg-sidebar: 20 34 53;
+  --bg-hover: 35 54 78;
+  --border-subtle: 52 72 95;
+  --border-strong: 86 112 142;
+  --text-ink: 238 245 252;
+  --text-secondary: 194 208 224;
+  --text-muted: 164 183 204;
+  --text-faint: 154 173 194;
+  --accent: 144 200 255;
+  --accent-action: 5 102 200;
+  --accent-hover: 0 89 177;
+  --accent-subtle: 33 60 90;
+  --accent-border: 66 101 139;
 }
