@@ -13,20 +13,21 @@ import {
   linkPlatformAccount,
   verifyPlatformOwnership,
   unlinkPlatformAccount,
+  requestPlatformChallenge,
 } from '../services/userService';
 
-export function useUserProfile() {
+export function useUserProfile(userId) {
   return useQuery({
-    queryKey: ['users', 'me'],
-    queryFn: getCurrentUserProfile,
+    queryKey: ['users', 'me', userId],
+    queryFn: ({ signal }) => getCurrentUserProfile(signal),
     staleTime: 10 * 60 * 1000,
   });
 }
 
-export function usePlatformAccounts() {
+export function usePlatformAccounts(userId) {
   return useQuery({
-    queryKey: ['platform-accounts'],
-    queryFn: getLinkedPlatformAccounts,
+    queryKey: ['platform-accounts', userId],
+    queryFn: ({ signal }) => getLinkedPlatformAccounts(signal),
     staleTime: 5 * 60 * 1000,
   });
 }
@@ -49,8 +50,8 @@ export function useVerifyPlatformOwnership() {
       verifyPlatformOwnership(accountId, verificationCode),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['platform-accounts'] });
-      queryClient.invalidateQueries({ queryKey: ['analytics'] });
     },
+    onError: () => queryClient.invalidateQueries({ queryKey: ['platform-accounts'] }),
   });
 }
 
@@ -65,3 +66,23 @@ export function useUnlinkPlatformAccount() {
   });
 }
 
+export function useRequestPlatformChallenge() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: requestPlatformChallenge,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['platform-accounts'] }),
+  });
+}
+
+export function useUpdateUserProfile(userId, onUpdate) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: updateUserProfile,
+    onSuccess: async (profile) => {
+      const queryKey = ['users', 'me', userId];
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, profile);
+      onUpdate(profile);
+    },
+  });
+}

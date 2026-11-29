@@ -5,13 +5,10 @@ import { ArrowRight, Flame, Trophy, CheckCircle, Sparkles } from 'lucide-react';
 import Button from '../ui/Button';
 import Card from '../ui/Card';
 import Badge from '../ui/Badge';
-import GridBackground from '../layout/GridBackground';
 
 export default function Hero() {
   return (
     <section className="relative pt-24 pb-20 px-6 overflow-hidden">
-      <GridBackground showHeroCells={true} />
-
       <div className="relative max-w-5xl mx-auto text-center z-10">
         {/* Release Tag */}
         <motion.div

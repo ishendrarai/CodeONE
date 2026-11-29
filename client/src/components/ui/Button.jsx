@@ -18,12 +18,12 @@ export default function Button({
     'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none select-none';
 
   const variants = {
-    primary: 'bg-ink text-white hover:bg-black shadow-sm active:bg-ink',
+    primary: 'bg-accent-action text-white hover:bg-accent-hover shadow-sm active:bg-accent-hover',
     secondary: 'bg-white text-ink border border-app-border hover:bg-app-hover hover:border-app-border-strong shadow-card',
-    accent: 'bg-accent text-white hover:bg-accent-hover shadow-sm',
+    accent: 'bg-accent-action text-white hover:bg-accent-hover shadow-sm',
     ghost: 'text-ink-secondary hover:text-ink hover:bg-app-hover',
     danger: 'bg-verdict-wa text-white hover:bg-red-700 shadow-sm',
-    subtle: 'bg-accent-subtle text-accent hover:bg-blue-100',
+    subtle: 'bg-accent-subtle text-accent hover:bg-app-hover',
   };
 
   const sizes = {

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect } from 'react';
+import React, { createContext, useContext, useLayoutEffect, useState } from 'react';
 
 export const ThemeContext = createContext({
   theme: 'light',
@@ -7,15 +7,30 @@ export const ThemeContext = createContext({
 });
 
 export function ThemeProvider({ children }) {
-  useEffect(() => {
-    // Strictly Light Mode Only
-    document.documentElement.classList.remove('dark');
-    document.documentElement.setAttribute('data-theme', 'light');
-    localStorage.removeItem('codeone_theme');
-  }, []);
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem('codeone_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('codeone_theme', theme);
+    } catch {
+      // The in-memory preference still applies when storage is unavailable.
+    }
+  }, [theme]);
+
+  function toggleTheme() {
+    setTheme((current) => current === 'dark' ? 'light' : 'dark');
+  }
 
   return (
-    <ThemeContext.Provider value={{ theme: 'light', isDark: false, toggleTheme: () => {} }}>
+    <ThemeContext.Provider value={{ theme, isDark: theme === 'dark', toggleTheme }}>
       {children}
     </ThemeContext.Provider>
   );

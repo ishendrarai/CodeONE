@@ -7,8 +7,8 @@
 
 import api from './api';
 
-export async function getCurrentUserProfile() {
-  const { data } = await api.get('/users/me');
+export async function getCurrentUserProfile(signal) {
+  const { data } = await api.get('/users/me', { signal });
   return data.data;
 }
 
@@ -17,8 +17,8 @@ export async function updateUserProfile(updates) {
   return data.data;
 }
 
-export async function getLinkedPlatformAccounts() {
-  const { data } = await api.get('/platform-accounts');
+export async function getLinkedPlatformAccounts(signal) {
+  const { data } = await api.get('/platform-accounts', { signal });
   return data.data;
 }
 
@@ -28,7 +28,7 @@ export async function linkPlatformAccount(platform, username) {
 }
 
 export async function verifyPlatformOwnership(accountId, verificationCode) {
-  const { data } = await api.post(`/platform-accounts/${accountId}/verify`, { verificationCode });
+  const { data } = await api.post(`/platform-accounts/${accountId}/verify`, { action: 'verify', verificationCode });
   return data.data;
 }
 
@@ -37,3 +37,27 @@ export async function unlinkPlatformAccount(accountId) {
   return data.data;
 }
 
+
+export async function requestPlatformChallenge(accountId) {
+  const { data } = await api.post(`/platform-accounts/${accountId}/verify`, { action: 'initiate' });
+  return data.data;
+}
+
+export async function startPlatformSync(accountId) {
+  const { data } = await api.post(`/sync/platform-accounts/${accountId}`);
+  return data.data;
+}
+
+export async function getPlatformSyncLogs(accountId, signal) {
+  const { data } = await api.get('/sync/logs', {
+    params: { platformAccountId: accountId },
+    signal,
+  });
+  return data.data;
+}
+
+export function getUserApiError(error, fallback) {
+  const apiError = error?.response?.data?.error;
+  const detail = apiError?.details?.[0];
+  return detail?.issue || (typeof detail === 'string' ? detail : null) || apiError?.message || fallback;
+}

@@ -1,235 +1,198 @@
 import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Alert } from '../components/primitives/alert';
+import { Button } from '../components/primitives/button';
+import { Input } from '../components/primitives/input';
 import Card from '../components/ui/Card';
-import Button from '../components/ui/Button';
-import Badge from '../components/ui/Badge';
-import Input from '../components/ui/Input';
-import Modal from '../components/ui/Modal';
-import { DEMO_USER } from '../data/mockUser';
-import { Shield, RefreshCw, Trash2, Download, ExternalLink, Check, AlertTriangle } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import { useUpdateUserProfile, useUserProfile } from '../hooks/useProfile';
+import { profileTimezoneSchema } from '../schemas/auth.schema';
+import { getUserApiError } from '../services/userService';
+
+const timezoneOptions = ['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])];
+const selectClass = 'h-9 w-full rounded-md border border-app-border bg-app-card px-3 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 export default function Settings() {
-  const [user, setUser] = useState(DEMO_USER);
-  const [publicProfileEnabled, setPublicProfileEnabled] = useState(true);
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const [exportModalOpen, setExportModalOpen] = useState(false);
-  const [savedSuccess, setSavedSuccess] = useState(false);
+  const { user, updateProfile, logout } = useAuth();
+  const navigate = useNavigate();
+  const profile = useUserProfile(user.id);
+  const update = useUpdateUserProfile(user.id, updateProfile);
+  const { isDark, toggleTheme } = useTheme();
+  const [feedback, setFeedback] = useState(null);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const settings = profile.data?.settings;
 
-  const handleSaveProfile = (e) => {
-    e.preventDefault();
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2500);
-  };
+  async function signOut() {
+    setIsSigningOut(true);
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } catch {
+      navigate('/login', { replace: true, state: { signOutIncomplete: true } });
+    }
+  }
+
+  function save(section, updates) {
+    setFeedback({ section, pending: true });
+    update.mutate(updates, {
+      onSuccess: () => setFeedback({ section, message: `${section} saved.` }),
+      onError: (error) => setFeedback({ section, error: getUserApiError(error, 'Could not save your changes. Try again.') }),
+    });
+  }
+
+  function saveProfile(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const name = form.get('name').trim();
+    if (!name) {
+      setFeedback({ section: 'Profile', error: 'Enter your full name.' });
+      return;
+    }
+    save('Profile', { name, avatarUrl: form.get('avatarUrl').trim() || null });
+  }
+
+  function saveTimezone(event) {
+    event.preventDefault();
+    const timezone = new FormData(event.currentTarget).get('timezone');
+    const result = profileTimezoneSchema.shape.timezone.safeParse(timezone);
+    if (!result.success || result.data.length > 64 || !/^[a-z]/i.test(result.data)) {
+      setFeedback({ section: 'Timezone', error: 'Enter a valid IANA timezone, such as Asia/Kolkata or UTC.' });
+      return;
+    }
+    save('Timezone', { settings: { timezone: result.data } });
+  }
+
+  function savePrivacy(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const selections = {};
+    for (const [key, value] of form.entries()) {
+      if (value === 'private' || value === 'public') selections[key] = value;
+    }
+    if (Object.keys(selections).length === 0) {
+      setFeedback({ section: 'Privacy preferences', error: 'Choose at least one visibility preference.' });
+      return;
+    }
+    save('Privacy preferences', { settings: selections });
+  }
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-ink">Account & Platform Settings</h1>
-        <p className="text-xs text-ink-secondary mt-0.5">
-          Manage linked competitive programming handles, public profile visibility, and data privacy.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <header className="space-y-2">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Account settings</h1>
+        <p className="text-sm text-ink-secondary">Manage your profile, appearance, timezone, and privacy preferences.</p>
+      </header>
 
-      {/* ─── Profile Info Section ─── */}
-      <Card className="p-6 space-y-4">
-        <h2 className="text-sm font-bold text-ink">Profile Information</h2>
-
-        <form onSubmit={handleSaveProfile} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-ink-secondary mb-1">Full Name</label>
-              <Input
-                value={user.name}
-                onChange={(e) => setUser({ ...user, name: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-ink-secondary mb-1">Public Handle</label>
-              <Input
-                value={user.handle}
-                onChange={(e) => setUser({ ...user, handle: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-ink-secondary mb-1">College / University</label>
-              <Input
-                value={user.college}
-                onChange={(e) => setUser({ ...user, college: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-ink-secondary mb-1">Graduation Year</label>
-              <Input
-                value={user.graduationYear}
-                onChange={(e) => setUser({ ...user, graduationYear: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between pt-2">
-            {savedSuccess ? (
-              <span className="text-xs font-mono text-verdict-ac flex items-center gap-1 font-semibold">
-                <Check size={14} /> Profile preferences saved!
-              </span>
-            ) : (
-              <span />
-            )}
-            <Button type="submit" variant="primary" size="sm">
-              Save Changes
-            </Button>
-          </div>
-        </form>
-      </Card>
-
-      {/* ─── Linked Platforms Section ─── */}
-      <Card className="p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-ink">Connected Platform Handles</h2>
-          <Badge variant="accent" size="xs">Zero-Credential Verified</Badge>
-        </div>
-
-        <div className="divide-y divide-app-border">
-          {user.platforms.map((p) => (
-            <div key={p.id} className="py-3 flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: p.color }} />
-                  <span className="text-xs font-bold text-ink">{p.name}</span>
-                  {p.connected ? (
-                    <span className="text-[10px] font-mono text-verdict-ac font-semibold">
-                      @{p.handle} (Verified)
-                    </span>
-                  ) : (
-                    <span className="text-[10px] font-mono text-ink-muted">
-                      {p.statusNote}
-                    </span>
-                  )}
-                </div>
-                {p.connected && (
-                  <p className="text-[11px] font-mono text-ink-secondary">
-                    Rating: {p.rating} • Last Synced: {p.lastSync}
-                  </p>
-                )}
-              </div>
-
-              {p.connected ? (
-                <div className="flex items-center gap-2">
-                  <Button size="sm" variant="secondary" className="h-7 text-[11px]">
-                    Re-verify
-                  </Button>
-                </div>
-              ) : (
-                <Button size="sm" variant="ghost" disabled className="h-7 text-[11px]">
-                  Manual Import
-                </Button>
-              )}
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      {/* ─── Privacy & Public Profile Card ─── */}
-      <Card className="p-6 space-y-4">
-        <h2 className="text-sm font-bold text-ink">Public Profile & Privacy</h2>
-        <div className="flex items-center justify-between p-4 bg-app-bg border border-app-border rounded-xl">
+      <Card hover={false} className="space-y-4 p-5 sm:p-6">
+        <h2 className="font-semibold">Appearance</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold text-ink">Public Developer Showcase Card</p>
-            <p className="text-[11px] text-ink-secondary mt-0.5">
-              Allow recruiters and peers to view your ratings, streak, and solved problems at{' '}
-              <span className="font-mono text-accent">/u/{user.handle}</span>
-            </p>
+            <p className="text-sm font-medium">Theme</p>
+            <p className="mt-1 text-sm text-ink-secondary">Choose how CodeONE appears on this device.</p>
           </div>
-          <button
-            onClick={() => setPublicProfileEnabled(!publicProfileEnabled)}
-            className={`w-11 h-6 rounded-full transition-colors relative ${
-              publicProfileEnabled ? 'bg-accent' : 'bg-app-border-strong'
-            }`}
-          >
-            <span
-              className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
-                publicProfileEnabled ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
+          <label className="flex cursor-pointer items-center gap-3 text-sm font-medium">
+            Dark mode
+            <input type="checkbox" role="switch" checked={isDark} onChange={toggleTheme} className="peer sr-only" />
+            <span aria-hidden className="relative h-6 w-11 rounded-full bg-app-border-strong after:absolute after:left-1 after:top-1 after:h-4 after:w-4 after:rounded-full after:bg-slate-50 after:transition-transform peer-checked:bg-accent-action peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2" />
+          </label>
         </div>
       </Card>
 
-      {/* ─── Data Management: Export & Delete ─── */}
-      <Card className="p-6 space-y-4">
-        <h2 className="text-sm font-bold text-ink">Data Management & GDPR</h2>
-        <p className="text-xs text-ink-secondary">
-          Export your verified submission history as JSON, or permanently wipe your account telemetry.
-        </p>
-
-        <div className="flex items-center gap-3 pt-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setExportModalOpen(true)}
-            leftIcon={<Download size={13} />}
-          >
-            Export Telemetry (JSON)
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={() => setDeleteModalOpen(true)}
-            leftIcon={<Trash2 size={13} />}
-          >
-            Delete Account Data
-          </Button>
+      {profile.isPending && <p role="status" className="text-sm text-ink-secondary">Loading your settings…</p>}
+      {profile.isError && (
+        <div className="space-y-2">
+          <Alert variant="destructive">{getUserApiError(profile.error, 'Could not load your account settings.')}</Alert>
+          <Button variant="outline" onClick={() => profile.refetch()}>Retry</Button>
         </div>
+      )}
+      {profile.data && (
+        <>
+          <SettingsForm title="Profile" action="Save profile" onSubmit={saveProfile} pending={update.isPending} feedback={feedback}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Full name" id="profile-name">
+                <Input id="profile-name" name="name" autoComplete="name" required maxLength={100} defaultValue={profile.data.name} />
+              </Field>
+              <Field label="Email address" id="profile-email">
+                <Input id="profile-email" type="email" readOnly value={profile.data.email} className="bg-app-bg" />
+              </Field>
+            </div>
+            <Field label="Avatar URL" id="profile-avatar">
+              <Input id="profile-avatar" name="avatarUrl" type="url" autoComplete="url" defaultValue={profile.data.avatarUrl || ''} />
+            </Field>
+          </SettingsForm>
+
+          <SettingsForm title="Timezone" action="Save timezone" onSubmit={saveTimezone} pending={update.isPending} feedback={feedback} noValidate>
+            <Field label="Account timezone" id="profile-timezone">
+              <Input id="profile-timezone" name="timezone" list="timezone-options" maxLength={64}
+                defaultValue={settings?.timezone || ''} placeholder="Select or enter a timezone"
+                aria-describedby="timezone-hint" aria-invalid={feedback?.section === 'Timezone' && Boolean(feedback.error)}
+                required />
+              <datalist id="timezone-options">
+                {timezoneOptions.map((timezone) => <option key={timezone} value={timezone} />)}
+              </datalist>
+              <span id="timezone-hint" className="block text-xs text-ink-secondary">
+                Use a timezone such as UTC or Asia/Kolkata.
+              </span>
+            </Field>
+          </SettingsForm>
+
+          <SettingsForm title="Privacy and data" section="Privacy preferences" action="Save privacy preferences"
+            onSubmit={savePrivacy} pending={update.isPending} feedback={feedback}>
+            <p className="text-sm text-ink-secondary">These preferences are stored on your account. Public profile and activity sharing controls are unavailable.</p>
+            <VisibilitySelect name="profileVisibility" label="Profile visibility" value={settings?.profileVisibility} />
+            <VisibilitySelect name="practiceActivityVisibility" label="Practice activity visibility" value={settings?.practiceActivityVisibility} />
+          </SettingsForm>
+        </>
+      )}
+
+      <Link to="/onboarding" className="inline-block text-sm font-medium text-accent hover:underline">Manage connected platforms</Link>
+
+      <Card hover={false} className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+        <h2 className="font-semibold">Session</h2>
+        <Button variant="outline" onClick={signOut} disabled={isSigningOut}>
+          {isSigningOut ? 'Signing out…' : 'Sign out'}
+        </Button>
       </Card>
+    </div>
+  );
+}
 
-      {/* Export Confirmation Modal */}
-      <Modal isOpen={exportModalOpen} onClose={() => setExportModalOpen(false)} title="Export Account Data">
-        <div className="space-y-4 text-xs text-ink-secondary leading-relaxed">
-          <p>
-            Your export will include: <strong>482 submission records</strong>, personal problem notes, coding targets, and linked platform handles in standard JSON format.
-          </p>
-          <div className="pt-2 flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setExportModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                alert('Telemetry JSON downloaded successfully.');
-                setExportModalOpen(false);
-              }}
-            >
-              Confirm Download
-            </Button>
-          </div>
-        </div>
-      </Modal>
+function SettingsForm({ title, section = title, action, onSubmit, pending, feedback, noValidate, children }) {
+  const current = feedback?.section === section ? feedback : null;
+  return (
+    <Card hover={false} className="space-y-4 p-5 sm:p-6">
+      <h2 className="font-semibold">{title}</h2>
+      <form onSubmit={onSubmit} noValidate={noValidate}>
+        <fieldset disabled={pending} className="space-y-4">
+          {children}
+          <Button type="submit">{current?.pending ? 'Saving…' : action}</Button>
+        </fieldset>
+        {current?.error && <p role="alert" className="mt-3 text-sm text-red-600">{current.error}</p>}
+        {current?.message && <p role="status" className="mt-3 text-sm text-ink">{current.message}</p>}
+      </form>
+    </Card>
+  );
+}
 
-      {/* Delete Confirmation Modal */}
-      <Modal isOpen={deleteModalOpen} onClose={() => setDeleteModalOpen(false)} title="Delete Account & Data">
-        <div className="space-y-4 text-xs text-ink-secondary leading-relaxed">
-          <div className="p-3 bg-verdict-wa-bg border border-verdict-wa-border text-verdict-wa rounded-xl flex items-start gap-2">
-            <AlertTriangle size={16} className="shrink-0 mt-0.5" />
-            <span>
-              This action is irreversible. All synced platform handles, streak calculations, and personal notes will be permanently purged.
-            </span>
-          </div>
-          <div className="pt-2 flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setDeleteModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={() => {
-                alert('Account data purged.');
-                setDeleteModalOpen(false);
-              }}
-            >
-              Permanently Delete
-            </Button>
-          </div>
-        </div>
-      </Modal>
+function Field({ id, label, children }) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-sm font-medium">{label}</label>
+      {children}
+    </div>
+  );
+}
+
+function VisibilitySelect({ name, label, value }) {
+  return (
+    <div className="grid items-center gap-1.5 sm:grid-cols-[1fr_12rem]">
+      <label htmlFor={name} className="text-sm font-medium">{label}</label>
+      <select id={name} name={name} defaultValue={value === 'public' || value === 'private' ? value : ''} className={selectClass}>
+        <option value="" disabled>Choose visibility</option>
+        <option value="private">Private</option>
+        <option value="public">Public</option>
+      </select>
     </div>
   );
 }
