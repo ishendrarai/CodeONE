@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Alert } from '../components/primitives/alert';
 import { Button } from '../components/primitives/button';
 import { Input } from '../components/primitives/input';
-import OwnershipChallengeModal from '../components/profile/OwnershipChallengeModal';
+import CodeforcesVerificationDialog from '../components/profile/CodeforcesVerificationDialog';
 import Badge from '../components/ui/Badge';
 import Card from '../components/ui/Card';
 import { useAuth } from '../context/AuthContext';
@@ -170,7 +170,7 @@ export default function Onboarding() {
       <Link to="/dashboard" className="inline-block text-sm font-medium text-accent hover:underline">Go to dashboard</Link>
 
       {verification && (
-        <OwnershipChallengeModal
+        <CodeforcesVerificationDialog
           isOpen
           account={verification.account}
           challenge={verification.challenge}
