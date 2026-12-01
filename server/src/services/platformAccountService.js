@@ -51,7 +51,8 @@ function toSafeAccount(record) {
 }
 
 function generateChallengeCode() {
-  return crypto.randomBytes(32).toString('hex');
+  // 24 hex chars (96-bit entropy) fits Codeforces Organization (<= 30 chars) and Name (<= 50 chars) limits
+  return crypto.randomBytes(12).toString('hex');
 }
 
 function hashChallengeCode(challengeCode) {

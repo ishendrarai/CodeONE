@@ -137,7 +137,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
     );
     expect(res.body.data.account.verificationStatus).toBe('unverified');
     expect(res.body.data.account.verificationTokenHash).toBeUndefined();
-    expect(res.body.data.verificationCode).toMatch(/^[a-f0-9]{64}$/);
+    expect(res.body.data.verificationCode).toMatch(/^[a-f0-9]{24}$/);
     expect(createSpy.mock.calls[0][0].data.verificationTokenHash).not.toBe(res.body.data.verificationCode);
     expect(res.body.data.verification.challengeCode).toBe(res.body.data.verificationCode);
     expect(res.body.data.verification.instructions).toContain('Never share passwords or cookies');
@@ -178,7 +178,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.data.account.verificationStatus).toBe('pending');
-    expect(res.body.data.verification.challengeCode).toMatch(/^[a-f0-9]{64}$/);
+    expect(res.body.data.verification.challengeCode).toMatch(/^[a-f0-9]{24}$/);
     expect(updateSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: ACCOUNT_ID },
@@ -287,7 +287,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       .send({});
 
     expect(res.status).toBe(200);
-    expect(res.body.data.verificationCode).toMatch(/^[a-f0-9]{64}$/);
+    expect(res.body.data.verificationCode).toMatch(/^[a-f0-9]{24}$/);
     expect(updateSpy).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         verificationTokenHash: hashChallenge(res.body.data.verificationCode),
