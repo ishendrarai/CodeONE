@@ -1,4 +1,4 @@
-﻿/**
+/**
  * tests/integration/database/constraints.test.js
  * Layer: Tests / Integration / Database
  * Responsibility: Verifies relational integrity and append-only immutability on audit_logs.
@@ -21,6 +21,7 @@ const EXPECTED_MODELS = [
   'Submission',
   'RatingHistory',
   'Contest',
+  'ContestReminder',
   'ContestParticipation',
   'Goal',
   'Notification',
@@ -44,20 +45,24 @@ describe('Database Constraints Integration Test Suite', () => {
     await prisma.$disconnect();
   });
 
-  it('defines the shared Prisma models and an immutable audit log migration', () => {
+  it('defines all required Prisma models in the schema', () => {
     const schemaPath = path.resolve(__dirname, '../../../prisma/schema.prisma');
-    const schema = fs.readFileSync(schemaPath, 'utf8');
-    const models = [...schema.matchAll(/^model\s+(\w+)\s+\{/gm)].map((match) => match[1]);
+    const schemaContent = fs.readFileSync(schemaPath, 'utf8');
+    const models = [...schemaContent.matchAll(/^model\s+(\w+)\s+\{/gm)].map((match) => match[1]);
 
+    expect(models).toHaveLength(EXPECTED_MODELS.length);
     for (const model of EXPECTED_MODELS) {
       expect(models).toContain(model);
     }
+  });
 
+  it('protects audit_logs from UPDATE and DELETE in its migration', () => {
     const migrationPath = path.resolve(
       __dirname,
       '../../../prisma/migrations/20261126000001_audit_logs_immutable/migration.sql'
     );
     const migration = fs.readFileSync(migrationPath, 'utf8');
+
     expect(migration).toMatch(/REVOKE\s+UPDATE,\s*DELETE,\s*TRUNCATE\s+ON\s+TABLE\s+"audit_logs"/i);
     expect(migration).toMatch(/CREATE\s+TRIGGER\s+trg_audit_logs_immutable/i);
     expect(migration).toMatch(/BEFORE\s+UPDATE\s+OR\s+DELETE\s+ON\s+"audit_logs"/i);

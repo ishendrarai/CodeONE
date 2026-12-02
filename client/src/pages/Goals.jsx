@@ -7,7 +7,6 @@ import Modal from '../components/ui/Modal';
 import ProgressRing from '../components/ui/ProgressRing';
 import { Plus, Trash2, AlertCircle, Target } from 'lucide-react';
 import { fetchGoals, createGoal, deleteGoal } from '../services/goalService';
-import { useUpdateGoal } from '../hooks/useGoals';
 
 function getPeriodRange(type) {
   const now = new Date();
@@ -47,7 +46,6 @@ export default function Goals() {
   const [newTarget, setNewTarget] = useState('5');
   const [newPeriod, setNewPeriod] = useState('weekly');
   const [saving, setSaving] = useState(false);
-  const updateGoal = useUpdateGoal();
 
   const loadGoals = useCallback(async () => {
     setLoading(true);
@@ -101,22 +99,6 @@ export default function Goals() {
     } catch (err) {
       setErrorMsg(err?.response?.data?.error?.message || 'Failed to delete goal.');
     }
-  };
-
-  const incrementProgress = (goal) => {
-    const current = Number(goal.current) || 0;
-    const target = Number(goal.target) || 0;
-    if (current >= target) return;
-
-    updateGoal.mutate(
-      { goalId: goal.id, updates: { current: current + 1 } },
-      {
-        onSuccess: loadGoals,
-        onError: (err) => {
-          setErrorMsg(err?.response?.data?.error?.message || 'Failed to update goal progress.');
-        },
-      }
-    );
   };
 
   return (
@@ -207,14 +189,6 @@ export default function Goals() {
                       {progressPercent}%
                     </span>
                   </ProgressRing>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => incrementProgress(g)}
-                    disabled={isDone || updateGoal.isPending}
-                  >
-                    +1 Solved
-                  </Button>
                   <button
                     type="button"
                     aria-label={`Delete ${getGoalLabel(g.type)}`}
@@ -270,6 +244,17 @@ export default function Goals() {
               {saving ? 'Saving...' : 'Save Goal'}
             </Button>
           </div>
+          <Input
+            label="Target Problems"
+            type="number"
+            min="1"
+            value={targetCount}
+            onChange={(e) => setTargetCount(e.target.value)}
+            required
+          />
+          <Button type="submit" disabled={createGoal.isPending}>
+            {createGoal.isPending ? 'Saving...' : 'Create Goal'}
+          </Button>
         </form>
       </Modal>
     </div>

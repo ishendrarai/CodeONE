@@ -11,7 +11,9 @@ import {
   updateUserProfile,
   getLinkedPlatformAccounts,
   linkPlatformAccount,
+  verifyPlatformOwnership,
   unlinkPlatformAccount,
+  requestPlatformChallenge,
 } from '../services/userService';
 
 export function useUserProfile(userId) {
@@ -41,6 +43,18 @@ export function useLinkPlatformAccount() {
   });
 }
 
+export function useVerifyPlatformOwnership() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ accountId, verificationCode }) =>
+      verifyPlatformOwnership(accountId, verificationCode),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['platform-accounts'] });
+    },
+    onError: () => queryClient.invalidateQueries({ queryKey: ['platform-accounts'] }),
+  });
+}
+
 export function useUnlinkPlatformAccount() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -49,6 +63,14 @@ export function useUnlinkPlatformAccount() {
       queryClient.invalidateQueries({ queryKey: ['platform-accounts'] });
       queryClient.invalidateQueries({ queryKey: ['analytics'] });
     },
+  });
+}
+
+export function useRequestPlatformChallenge() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: requestPlatformChallenge,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['platform-accounts'] }),
   });
 }
 

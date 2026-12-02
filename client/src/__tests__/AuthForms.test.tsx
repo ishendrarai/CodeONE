@@ -126,7 +126,6 @@ describe('authentication module (Login, SignUp, AuthLoading)', () => {
           name: 'Astha Goswami',
           email: 'astha@example.com',
           password: 'StrongPass123!',
-          confirmPassword: 'StrongPass123!',
         }),
       );
     });

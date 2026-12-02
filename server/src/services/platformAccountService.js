@@ -1,4 +1,4 @@
-﻿/**
+/**
  * src/services/platformAccountService.js
  * Layer: Services / Domain Logic
  * Responsibility: Manages linking, zero-credential handle ownership verification,
@@ -134,8 +134,9 @@ async function getLinkedAccounts(userId) {
     return accounts;
   }
 
-  const accountIds = accounts.map((account) => account.id).filter(Boolean);
+  const accountIds = accounts.map((acc) => acc.id).filter(Boolean);
   const solvedKeysByAccount = new Map();
+
   if (accountIds.length > 0 && typeof prisma.submission?.findMany === 'function') {
     const acceptedSubmissions = await prisma.submission.findMany({
       where: {
@@ -150,14 +151,14 @@ async function getLinkedAccounts(userId) {
     });
 
     if (Array.isArray(acceptedSubmissions)) {
-      for (const submission of acceptedSubmissions) {
-        if (!submission?.platformAccountId) continue;
-        if (!solvedKeysByAccount.has(submission.platformAccountId)) {
-          solvedKeysByAccount.set(submission.platformAccountId, new Set());
+      for (const sub of acceptedSubmissions) {
+        if (!sub?.platformAccountId) continue;
+        if (!solvedKeysByAccount.has(sub.platformAccountId)) {
+          solvedKeysByAccount.set(sub.platformAccountId, new Set());
         }
         solvedKeysByAccount
-          .get(submission.platformAccountId)
-          .add(submission.problemId || `ext:${submission.externalId}`);
+          .get(sub.platformAccountId)
+          .add(sub.problemId || `ext:${sub.externalId}`);
       }
     }
   }
@@ -214,6 +215,7 @@ async function linkAccount(userId, platform, username) {
     );
   }
 
+  // Platforms without bio/profile challenge tokens (e.g., AtCoder, Codewars) verify public handle existence
   if (!capabilities.ownershipChallenge) {
     const profileSnapshot = await adapter.fetchProfile(normalizedHandle);
     const canonicalHandle =

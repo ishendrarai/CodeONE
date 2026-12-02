@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { UserPlus } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
-import { Alert, AlertDescription, AlertTitle } from '../components/primitives/alert';
 import {
   AuthCard,
   AuthFooter,
   BrandLogo,
   Checkbox,
   Divider,
+  FormError,
   FormInput,
   OAuthButtons,
   PasswordInput,
@@ -52,16 +52,9 @@ const registerFormSchema = z
 type RegisterFormValues = z.infer<typeof registerFormSchema>;
 
 export default function RegisterPage() {
-  const [apiError, setApiError] = useState('');
-  const errorAlertRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (apiError) {
-      errorAlertRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-    }
-  }, [apiError]);
   const { register: registerAccount, isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
+  const [apiError, setApiError] = useState('');
 
   const {
     register,
@@ -90,7 +83,6 @@ export default function RegisterPage() {
         name: values.name,
         email: values.email,
         password: values.password,
-        confirmPassword: values.confirmPassword,
         timezone: values.timezone,
       });
       navigate('/auth/loading', {
@@ -119,14 +111,7 @@ export default function RegisterPage() {
           </p>
         </header>
 
-        {apiError && (
-          <div ref={errorAlertRef}>
-            <Alert variant="destructive">
-              <AlertTitle>Registration failed</AlertTitle>
-              <AlertDescription>{apiError}</AlertDescription>
-            </Alert>
-          </div>
-        )}
+        <FormError title="Registration failed" message={apiError} />
 
         <OAuthButtons />
         <Divider text="or sign up with email" />

@@ -176,8 +176,8 @@ export default function Problems() {
       )}
 
       {/* Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row items-center gap-3">
-        <div className="flex-1 w-full sm:max-w-xs">
+      <div className="flex flex-col items-center gap-3 sm:flex-row">
+        <div className="w-full flex-1 sm:max-w-xs">
           <Input
             id="problems-search"
             name="search"

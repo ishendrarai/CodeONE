@@ -86,67 +86,6 @@ export default function PublicProfile() {
           <Heatmap data={data?.heatmap || []} />
         </Card>
 
-        {/* ─── 365-Day Activity Heatmap ─── */}
-        {data?.heatmap && (
-          <Card className="p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-semibold text-ink">365-Day Activity Telemetry</h2>
-              <span className="text-xs font-mono text-ink-muted">
-                {data.heatmap.filter((d) => (d.count || 0) > 0).length} Active Days
-              </span>
-            </div>
-            <Heatmap data={data.heatmap} />
-          </Card>
-        )}
-
-        {/* ─── Top Topic Proficiencies ─── */}
-        <Card className="p-6">
-          <h2 className="text-sm font-semibold text-ink mb-1">Top Algorithmic Proficiencies</h2>
-          <p className="text-xs text-ink-secondary mb-4">Verified Accepted submissions by topic</p>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {[
-              { topic: 'Bit Manipulation', count: 37, accuracy: 88, tag: 'Super Strong' },
-              { topic: 'Greedy Algorithms', count: 56, accuracy: 82, tag: 'Very Strong' },
-              { topic: 'Binary Search', count: 41, accuracy: 76, tag: 'Strong' },
-            ].map((t) => (
-              <div key={t.topic} className="p-3 bg-app-bg border border-app-border rounded-xl space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-ink">{t.topic}</span>
-                  <Badge variant="success" size="xs">
-                    {t.accuracy}% AC
-                  </Badge>
-                </div>
-                <p className="text-[11px] font-mono text-ink-muted">{t.count} solved</p>
-              </div>
-            ))}
-          </div>
-        </Card>
-
-        {/* ─── Recent Contests ─── */}
-        <Card className="p-6">
-          <h2 className="text-sm font-semibold text-ink mb-1">Recent Contest Participations</h2>
-          <p className="text-xs text-ink-secondary mb-4">Official rated competition record</p>
-
-          <div className="divide-y divide-app-border">
-            {[
-              { name: 'Codeforces Round 984 (Div. 3)', rank: 412, delta: '+48', date: 'Nov 18, 2024' },
-              { name: 'AtCoder Beginner Contest 387', rank: 820, delta: '+24', date: 'Nov 12, 2024' },
-              { name: 'Codeforces Round 983 (Div. 2)', rank: 1890, delta: '-32', date: 'Nov 04, 2024' },
-            ].map((c, i) => (
-              <div key={i} className="py-2.5 flex items-center justify-between text-xs font-mono">
-                <div>
-                  <p className="font-semibold text-ink">{c.name}</p>
-                  <p className="text-[11px] text-ink-muted">{c.date} • Rank #{c.rank}</p>
-                </div>
-                <span className={`font-bold ${c.delta.startsWith('+') ? 'text-verdict-ac' : 'text-verdict-wa'}`}>
-                  {c.delta}
-                </span>
-              </div>
-            ))}
-          </div>
-        </Card>
-
         {/* Footer Credit */}
         <div className="text-center font-mono text-[11px] text-ink-muted py-4">
           Verified by <span className="font-bold text-ink">CodeONE</span> • Zero-Credential Aggregation

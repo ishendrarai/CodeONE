@@ -1,9 +1,9 @@
 /**
- * src/middleware/rateLimiter.js
- * Layer: Middleware / Security
- * Responsibility: Implements IP/User rate limiting across public authentication
- *                 and general API routes to mitigate brute-force and DoS attacks.
- * Interaction: Injected into app.js and specific routes in authRoutes.js.
+- src/middleware/rateLimiter.js
+- Layer: Middleware / Security
+- Responsibility: Implements IP/User rate limiting across public authentication
+-                 and general API routes to mitigate brute-force and DoS attacks.
+- Interaction: Injected into app.js and specific routes in authRoutes.js.
  */
 
 const { ERROR_CODES } = require('../utils/constants');
@@ -57,6 +57,7 @@ const authLimiter = createRateLimiter({
 const refreshLimiter = createRateLimiter({
   windowMs: Number(process.env.REFRESH_RATE_LIMIT_WINDOW_MS) || 60 * 1000,
   max: Number(process.env.REFRESH_RATE_LIMIT_MAX) || 30,
+  skipSuccessfulRequests: true,
 });
 
 const syncLimiter = createRateLimiter({

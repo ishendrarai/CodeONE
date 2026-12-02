@@ -7,6 +7,7 @@ import { z } from 'zod';
 import {
   AuthCard,
   AuthFooter,
+  BrandLogo,
   Divider,
   FormError,
   FormInput,
@@ -18,6 +19,10 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { requestPasswordReset } from '../services/authService';
 import { loginSchema, type LoginInput } from '../schemas/auth.schema';
+
+const recoverySchema = z.object({
+  email: z.string().trim().email('Enter a valid email address.'),
+});
 
 function getInitialAuthError(search: string, stateError?: string) {
   if (stateError) return stateError;
@@ -35,23 +40,19 @@ function getInitialAuthError(search: string, stateError?: string) {
   return 'Sign-in could not be completed. Please try again.';
 }
 
-const recoverySchema = z.object({
-  email: z.string().trim().email('Enter a valid email address.'),
-});
-
 export default function LoginPage() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { login, isAuthenticated, isLoading } = useAuth();
   const locationState = location.state as {
     authError?: string;
     from?: string;
     signOutIncomplete?: boolean;
   } | null;
-  const [apiError, setApiError] = useState(() =>
-    getInitialAuthError(location.search, locationState?.authError),
-  );
-  const navigate = useNavigate();
-  const { login, isAuthenticated, isLoading } = useAuth();
 
+  const [apiError, setApiError] = useState(() =>
+    getInitialAuthError(location.search, location.state?.authError),
+  );
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [recoveryNotice, setRecoveryNotice] = useState('');
   const [recoveryDevUrl, setRecoveryDevUrl] = useState('');
@@ -117,10 +118,13 @@ export default function LoginPage() {
       <Link to="/" className="text-base font-bold tracking-tight text-accent">
         CodeONE
       </Link>
-      <section className="w-full max-w-md space-y-6 rounded-xl border border-app-border bg-app-card p-6 shadow-card sm:p-8">
-        <header className="space-y-2 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Welcome back</h1>
-          <p className="text-sm text-ink-secondary">Sign in to continue your practice workspace.</p>
+      <AuthCard className="space-y-5">
+        <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-5">
+          <BrandLogo size="md" className="mt-1 shrink-0" />
+          <div className="space-y-1">
+            <h1 className="text-[22px] font-bold tracking-tight text-[#172333]">Welcome back</h1>
+            <p className="text-sm text-[#586575]">Sign in to continue your practice workspace.</p>
+          </div>
         </header>
 
         {locationState?.signOutIncomplete && (
@@ -175,7 +179,7 @@ export default function LoginPage() {
             Sign in
           </PrimaryButton>
         </form>
-      </section>
+      </AuthCard>
 
       <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs text-[#586575]">
         <span>New to CodeONE?</span>

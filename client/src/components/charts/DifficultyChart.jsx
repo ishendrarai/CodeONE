@@ -16,7 +16,7 @@ export default function DifficultyChart({ data = { easy: 0, medium: 0, hard: 0 }
   const pieData = total > 0 ? chartData : [{ name: 'No solved problems', count: 1, percentage: 0, color: '#EDEDEA' }];
 
   return (
-    <div className="flex flex-col items-center gap-5">
+    <div className="flex flex-col items-center gap-5 sm:flex-row sm:justify-between sm:gap-6">
       {/* Donut Chart with Centered Total */}
       <div className="relative w-44 h-44 shrink-0">
         <ResponsiveContainer width="100%" height="100%">

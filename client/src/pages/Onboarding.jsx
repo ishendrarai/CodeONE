@@ -3,6 +3,7 @@ import { Info } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Alert } from '../components/primitives/alert';
 import { Button } from '../components/primitives/button';
+import CodeforcesVerificationDialog from '../components/profile/CodeforcesVerificationDialog';
 import PlatformSyncCard from '../components/profile/PlatformSyncCard';
 import Badge from '../components/ui/Badge';
 import Card from '../components/ui/Card';
@@ -10,7 +11,9 @@ import { useAuth } from '../context/AuthContext';
 import {
   useLinkPlatformAccount,
   usePlatformAccounts,
+  useRequestPlatformChallenge,
   useUnlinkPlatformAccount,
+  useVerifyPlatformOwnership,
 } from '../hooks/useProfile';
 import { getUserApiError } from '../services/userService';
 
@@ -64,10 +67,11 @@ const SUPPORTED_PLATFORMS = [
 
 export default function Onboarding() {
   const { user } = useAuth();
-  const accounts = usePlatformAccounts(user?.id);
+  const accounts = usePlatformAccounts(user.id);
   const link = useLinkPlatformAccount();
   const unlink = useUnlinkPlatformAccount();
 
+  const [verification, setVerification] = useState(null);
   const [notice, setNotice] = useState('');
   const [unlinkId, setUnlinkId] = useState(null);
   const [linkingPlatform, setLinkingPlatform] = useState(null);
@@ -83,17 +87,44 @@ export default function Onboarding() {
     link.mutate(
       { platform, username },
       {
-        onSuccess: ({ account, verified }) => {
+        onSuccess: ({ account, verification: challenge, verified }) => {
           setLinkingPlatform(null);
-          const label = SUPPORTED_PLATFORMS.find((p) => p.id === platform)?.name || platform;
-          setNotice(
-            verified
-              ? `${label} handle connected and verified.`
-              : `${label} handle added; ownership verification is not available in the current API.`,
-          );
+          if (challenge) {
+            setNotice(`${platform === 'codeforces' ? 'Codeforces' : platform} handle added.`);
+            setVerification({ account, challenge });
+          } else if (verified) {
+            const label = SUPPORTED_PLATFORMS.find((p) => p.id === platform)?.name || platform;
+            setNotice(`${label} handle connected and verified.`);
+          }
         },
         onError: () => {
           setLinkingPlatform(platform);
+        },
+      }
+    );
+  }
+
+  function requestChallenge(account) {
+    request.reset();
+    verify.reset();
+    setNotice('');
+    setVerification((current) => (current?.account.id === account.id ? current : { account }));
+    request.mutate(account.id, {
+      onSuccess: ({ account: updatedAccount, verification: challenge }) => {
+        setVerification({ account: updatedAccount, challenge });
+      },
+    });
+  }
+
+  function confirmVerification(verificationCode) {
+    request.reset();
+    verify.mutate(
+      { accountId: verification.account.id, verificationCode },
+      {
+        onSuccess: ({ verified }) => {
+          if (!verified) return;
+          setNotice('Handle verified successfully.');
+          setVerification(null);
         },
       }
     );
@@ -165,9 +196,7 @@ export default function Onboarding() {
             isUnlinking={unlink.isPending}
             unlinkError={unlink.isError ? unlink.error : null}
             onLink={handleLink}
-            onRequestChallenge={() => {
-              setNotice('Ownership verification is not available in the current API.');
-            }}
+            onRequestChallenge={requestChallenge}
             onStartUnlink={(id) => {
               unlink.reset();
               setUnlinkId(id);
@@ -196,6 +225,29 @@ export default function Onboarding() {
         Go to dashboard
       </Link>
 
+      {verification && (
+        <CodeforcesVerificationDialog
+          isOpen
+          account={verification.account}
+          challenge={verification.challenge}
+          isRequesting={request.isPending}
+          isVerifying={verify.isPending}
+          onRequest={() => requestChallenge(verification.account)}
+          onVerify={confirmVerification}
+          onClose={() => {
+            setVerification(null);
+            request.reset();
+            verify.reset();
+          }}
+          error={
+            verify.isError
+              ? getUserApiError(verify.error, 'Verification failed. Try again.')
+              : request.isError
+                ? getUserApiError(request.error, 'Could not request a verification code.')
+                : ''
+          }
+        />
+      )}
     </div>
   );
 }
