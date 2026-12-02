@@ -8,7 +8,7 @@
 const express = require('express');
 const router = express.Router();
 const authController = require('../controllers/authController');
-const { authLimiter } = require('../middleware/rateLimiter');
+const { authLimiter, refreshLimiter } = require('../middleware/rateLimiter');
 const validate = require('../middleware/validationMiddleware');
 const { registerSchema, loginSchema } = require('../utils/validators');
 const configurePassport = require('../config/passport');
@@ -20,6 +20,13 @@ function requireOAuthConfiguration(provider) {
   return (req, res, next) => {
     const prefix = provider.toUpperCase();
     if (!process.env[`${prefix}_CLIENT_ID`] || !process.env[`${prefix}_CLIENT_SECRET`]) {
+      if (req.accepts('html')) {
+        const frontendUrl = process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173';
+        const loginUrl = new URL('/login', frontendUrl);
+        loginUrl.searchParams.set('error', 'oauth_not_configured');
+        loginUrl.searchParams.set('provider', provider);
+        return res.redirect(loginUrl.toString());
+      }
       return res.status(503).json({
         success: false,
         error: {
@@ -35,8 +42,8 @@ function requireOAuthConfiguration(provider) {
 router.post('/signup', authLimiter, validate(registerSchema), authController.signup);
 router.post('/register', authLimiter, validate(registerSchema), authController.register);
 router.post('/login', authLimiter, validate(loginSchema), authController.login);
-router.post('/refresh', authLimiter, authController.refresh);
-router.post('/logout', authLimiter, authController.logout);
+router.post('/refresh', refreshLimiter, authController.refresh);
+router.post('/logout', refreshLimiter, authController.logout);
 
 router.get(
   '/google',

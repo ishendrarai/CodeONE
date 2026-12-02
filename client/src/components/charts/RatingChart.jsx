@@ -25,14 +25,22 @@ const MOCK_RATING_DATA = [
   { date: 'Nov 24', cf: 1782, atc: 1340, contest: 'Round 984' },
 ];
 
+const RANGE_MONTHS = {
+  '3M': 3,
+  '6M': 6,
+  '1Y': 12,
+  ALL: MOCK_RATING_DATA.length,
+};
+
 export default function RatingChart() {
   const [range, setRange] = useState('ALL');
+  const visibleData = MOCK_RATING_DATA.slice(-(RANGE_MONTHS[range] || MOCK_RATING_DATA.length));
 
   return (
     <div className="space-y-4">
       {/* Range Switcher & Legend */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4 text-xs font-mono">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono">
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[#1890FF]" />
             <span className="text-ink font-semibold">Codeforces: 1,782</span>
@@ -63,7 +71,7 @@ export default function RatingChart() {
       {/* Recharts Area */}
       <div className="h-64 w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={MOCK_RATING_DATA} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+          <LineChart data={visibleData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E0" vertical={false} />
             <XAxis
               dataKey="date"
@@ -109,6 +117,7 @@ export default function RatingChart() {
               strokeWidth={2}
               dot={{ r: 3, fill: '#1890FF', strokeWidth: 0 }}
               activeDot={{ r: 5, stroke: '#FFFFFF', strokeWidth: 2 }}
+              isAnimationActive={false}
             />
             <Line
               type="monotone"
@@ -117,6 +126,7 @@ export default function RatingChart() {
               strokeWidth={1.5}
               strokeDasharray="2 2"
               dot={false}
+              isAnimationActive={false}
             />
           </LineChart>
         </ResponsiveContainer>

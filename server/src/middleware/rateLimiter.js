@@ -39,8 +39,14 @@ function createRateLimiter(options = {}) {
 }
 
 const authLimiter = createRateLimiter({
-  windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
-  max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20,
+  windowMs: Number(process.env.AUTH_RATE_LIMIT_WINDOW_MS) || 60 * 1000,
+  max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 5,
+  skipSuccessfulRequests: true,
+});
+
+const refreshLimiter = createRateLimiter({
+  windowMs: Number(process.env.REFRESH_RATE_LIMIT_WINDOW_MS) || 60 * 1000,
+  max: Number(process.env.REFRESH_RATE_LIMIT_MAX) || 30,
   skipSuccessfulRequests: true,
 });
 
@@ -55,6 +61,7 @@ const generalLimiter = createRateLimiter({});
 module.exports = {
   createRateLimiter,
   authLimiter,
+  refreshLimiter,
   syncLimiter,
   generalLimiter,
 };

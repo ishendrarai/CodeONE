@@ -9,7 +9,7 @@ const DATA = [
 
 export default function DifficultyChart() {
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
+    <div className="flex flex-col items-center gap-5">
       {/* Donut Chart with Centered Total */}
       <div className="relative w-44 h-44 shrink-0">
         <ResponsiveContainer width="100%" height="100%">

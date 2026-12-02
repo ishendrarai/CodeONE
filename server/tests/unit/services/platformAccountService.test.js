@@ -212,4 +212,59 @@ describe('platformAccountService', () => {
     expect(saved.verificationTokenHash).not.toBe(result.verificationCode);
     expect(result.verificationStatus).toBe('pending');
   });
+
+  it('links and immediately verifies non-challenge platforms via public profile lookup', async () => {
+    const fetchProfile = jest.fn().mockResolvedValue({
+      platform: 'codewars',
+      handle: 'G964',
+      canonicalHandle: 'G964',
+      rating: 4200,
+      rank: '1 kyu',
+    });
+    getPlatformAdapter.mockReturnValue({
+      capabilities: () => ({ profile: true, ownershipChallenge: false }),
+      normalizeHandle: (h) => h.trim(),
+      fetchProfile,
+    });
+    prisma.platformAccount.findFirst.mockResolvedValue(null);
+    prisma.platformAccount.create.mockImplementation(async ({ data }) => ({
+      id: 'cw-account-id',
+      platformName: data.platformName,
+      username: data.username,
+      verificationStatus: data.verificationStatus,
+      verifiedAt: data.verifiedAt,
+      rating: data.rating,
+      rank: data.rank,
+      isActive: true,
+      syncFrequency: 3600,
+    }));
+
+    const result = await platformAccountService.linkAccount('user-id', 'codewars', '  g964  ');
+
+    expect(fetchProfile).toHaveBeenCalledWith('g964');
+    expect(prisma.platformAccount.create.mock.calls[0][0].data).toMatchObject({
+      platformName: 'codewars',
+      username: 'G964',
+      verificationStatus: 'verified',
+      rating: 4200,
+      rank: '1 kyu',
+      verificationTokenHash: null,
+    });
+    expect(result).toMatchObject({
+      verified: true,
+      verificationStatus: 'verified',
+      username: 'G964',
+      verification: null,
+    });
+  });
+
+  it('rejects linking platforms without profile capability', async () => {
+    getPlatformAdapter.mockReturnValue({
+      capabilities: () => ({ profile: false, ownershipChallenge: false }),
+    });
+
+    await expect(
+      platformAccountService.linkAccount('user-id', 'manual_import', 'demo')
+    ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
+  });
 });

@@ -24,7 +24,8 @@ function setRefreshCookie(res, token) {
 }
 
 function clearRefreshCookie(res) {
-  res.clearCookie(COOKIE_NAME, refreshCookieOptions());
+  const { maxAge: _maxAge, ...clearOptions } = refreshCookieOptions();
+  res.clearCookie(COOKIE_NAME, clearOptions);
 }
 
 function requestMetadata(req) {

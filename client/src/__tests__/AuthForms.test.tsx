@@ -38,7 +38,7 @@ describe('authentication forms', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
     expect(await screen.findByText('Invalid email address')).toBeTruthy();
-    expect(screen.getByText('Too small: expected string to have >=1 characters')).toBeTruthy();
+    expect(screen.getByText('Password is required.')).toBeTruthy();
     expect(authMocks.login).not.toHaveBeenCalled();
   });
 

@@ -203,11 +203,12 @@ async function executeSyncJob(syncLogId, account) {
       : [];
 
     const recordsFetched = await persistSyncData(account, profile, submissions, ratingHistory);
+    const isPartial = Boolean(caps.partialData || profile?.operationalState === 'partial_data');
 
     await prisma.syncLog.update({
       where: { id: syncLogId },
       data: {
-        status: 'success',
+        status: isPartial ? 'partial' : 'success',
         finishedAt: new Date(),
         recordsFetched,
         errorMessage: null,

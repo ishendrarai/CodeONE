@@ -105,6 +105,14 @@ describe('security middleware', () => {
           .expect(attempt === 5 ? 423 : 401);
       }
       expect(controllerCalls).toBe(5);
+
+      await request(app)
+        .post('/api/v1/auth/login')
+        .expect(429)
+        .expect(({ body, headers }) => {
+          expect(body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+          expect(headers['retry-after']).toBeDefined();
+        });
     } finally {
       if (previousAuthMax === undefined) delete process.env.AUTH_RATE_LIMIT_MAX;
       else process.env.AUTH_RATE_LIMIT_MAX = previousAuthMax;

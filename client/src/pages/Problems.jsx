@@ -180,6 +180,9 @@ export default function Problems() {
       <div className="flex flex-col sm:flex-row items-center gap-3">
         <div className="flex-1 w-full sm:max-w-xs">
           <Input
+            id="problems-search"
+            name="search"
+            aria-label="Search problems or algorithmic tags"
             value={searchQuery}
             onChange={(e) => {
               setPage(1);
@@ -192,6 +195,9 @@ export default function Problems() {
 
         <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
           <select
+            id="problems-platform-filter"
+            name="platform"
+            aria-label="Filter by platform"
             value={selectedPlatform}
             onChange={(e) => {
               setPage(1);
@@ -206,6 +212,9 @@ export default function Problems() {
           </select>
 
           <select
+            id="problems-difficulty-filter"
+            name="difficulty"
+            aria-label="Filter by difficulty"
             value={selectedDifficulty}
             onChange={(e) => {
               setPage(1);
@@ -220,6 +229,9 @@ export default function Problems() {
           </select>
 
           <select
+            id="problems-status-filter"
+            name="status"
+            aria-label="Filter by status"
             value={selectedStatus}
             onChange={(e) => {
               setPage(1);
@@ -368,6 +380,8 @@ export default function Problems() {
                     {/* Status Selector */}
                     <td className="py-3 px-4">
                       <select
+                        id={`problem-status-${p.id}`}
+                        name={`problemStatus-${p.id}`}
                         aria-label={`Status for ${p.title}`}
                         value={p.status || 'todo'}
                         onChange={(e) => handleStatusChange(p, e.target.value)}

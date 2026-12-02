@@ -114,7 +114,9 @@ export default function PublicProfile() {
           <Card className="p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-sm font-semibold text-ink">365-Day Activity Telemetry</h2>
-              <span className="text-xs font-mono text-ink-muted">214 Active Days</span>
+              <span className="text-xs font-mono text-ink-muted">
+                {data.heatmap.filter((d) => (d.count || 0) > 0).length} Active Days
+              </span>
             </div>
             <Heatmap data={data.heatmap} />
           </Card>

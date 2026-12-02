@@ -120,9 +120,11 @@ export default function ContestHub() {
               </button>
             ))}
           </div>
-          <label className="relative block sm:w-64">
+          <label htmlFor="contests-search" className="relative block sm:w-64">
             <Search aria-hidden="true" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
             <input
+              id="contests-search"
+              name="contestSearch"
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -132,8 +134,10 @@ export default function ContestHub() {
             />
           </label>
         </div>
-        <label className="inline-flex items-center gap-2 text-xs text-ink-secondary">
+        <label htmlFor="contests-reminded-only" className="inline-flex items-center gap-2 text-xs text-ink-secondary">
           <input
+            id="contests-reminded-only"
+            name="remindedOnly"
             type="checkbox"
             checked={remindedOnly}
             onChange={(event) => setRemindedOnly(event.target.checked)}

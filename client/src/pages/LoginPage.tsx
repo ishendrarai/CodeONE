@@ -11,10 +11,28 @@ import { Label } from '../components/primitives/label';
 import { useAuth } from '../context/AuthContext';
 import { loginSchema, type LoginInput } from '../schemas/auth.schema';
 
+function getInitialAuthError(search: string, stateError?: string) {
+  if (stateError) return stateError;
+  const params = new URLSearchParams(search);
+  const error = params.get('error');
+  if (!error) return '';
+  if (error === 'oauth_not_configured') {
+    const provider = params.get('provider');
+    const label = provider === 'github' ? 'GitHub' : provider === 'google' ? 'Google' : 'OAuth';
+    return `${label} sign-in is not configured yet. Please sign in with email and password.`;
+  }
+  if (error === 'oauth') {
+    return 'OAuth sign-in failed or was cancelled. Please try again.';
+  }
+  return 'Sign-in could not be completed. Please try again.';
+}
+
 export default function LoginPage() {
   const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
-  const [apiError, setApiError] = useState(location.state?.authError || '');
+  const [apiError, setApiError] = useState(() =>
+    getInitialAuthError(location.search, location.state?.authError),
+  );
   const { login } = useAuth();
   const navigate = useNavigate();
   const {
@@ -40,16 +58,14 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-app-bg px-4 py-10">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-app-bg px-4 py-8">
+      <Link to="/" className="text-base font-bold tracking-tight text-accent">
+        CodeONE
+      </Link>
       <section className="w-full max-w-md space-y-6 rounded-xl border border-app-border bg-app-card p-6 shadow-card sm:p-8">
-        <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-5">
-          <Link to="/" className="text-base font-bold tracking-tight text-accent">
-            CodeONE
-          </Link>
-          <div className="space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">Welcome back</h1>
-            <p className="text-sm text-ink-secondary">Sign in to continue your practice workspace.</p>
-          </div>
+        <header className="space-y-2 text-center">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Welcome back</h1>
+          <p className="text-sm text-ink-secondary">Sign in to continue your practice workspace.</p>
         </header>
 
         {location.state?.signOutIncomplete && (

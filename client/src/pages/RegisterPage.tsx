@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
@@ -22,6 +22,13 @@ function detectTimezone() {
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [apiError, setApiError] = useState('');
+  const errorAlertRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (apiError) {
+      errorAlertRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [apiError]);
   const { register: registerAccount } = useAuth();
   const navigate = useNavigate();
   const {
@@ -63,10 +70,12 @@ export default function RegisterPage() {
         </header>
 
         {apiError && (
-          <Alert variant="destructive">
-            <AlertTitle>Registration failed</AlertTitle>
-            <AlertDescription>{apiError}</AlertDescription>
-          </Alert>
+          <div ref={errorAlertRef}>
+            <Alert variant="destructive">
+              <AlertTitle>Registration failed</AlertTitle>
+              <AlertDescription>{apiError}</AlertDescription>
+            </Alert>
+          </div>
         )}
 
         <OAuthButtons />

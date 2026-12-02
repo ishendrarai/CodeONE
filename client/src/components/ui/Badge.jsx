@@ -9,6 +9,7 @@ export default function Badge({ children, variant = 'neutral', size = 'sm', clas
     danger: 'bg-verdict-wa-bg text-verdict-wa border-verdict-wa-border font-medium',
     codeforces: 'bg-blue-50 text-blue-700 border-blue-200',
     atcoder: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+    codewars: 'bg-red-50 text-red-700 border-red-200',
     leetcode: 'bg-amber-50 text-amber-800 border-amber-200',
     codechef: 'bg-stone-50 text-stone-700 border-stone-200',
   };

@@ -30,6 +30,18 @@ import { fetchDashboardSummary } from '../data/mockService';
 import { DEMO_USER } from '../data/mockUser';
 import { formatTimeAgo, getVerdictBadgeClass } from '../lib/format';
 
+function ContestCountdown({ targetTime }) {
+  const countdown = useCountdown(targetTime);
+  return (
+    <div className="text-right font-mono bg-white border border-app-border px-3 py-1.5 rounded-lg shadow-sm">
+      <div className="text-sm font-bold text-accent tabular">
+        {countdown.hours}h {countdown.minutes}m {countdown.seconds}s
+      </div>
+      <div className="text-[9px] uppercase tracking-wider text-ink-muted">Ticking Live</div>
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const { user } = useAuth();
   const [data, setData] = useState(null);
@@ -44,7 +56,6 @@ export default function Dashboard() {
   }, []);
 
   const nextContestTime = data?.upcomingContests?.[0]?.startTime;
-  const countdown = useCountdown(nextContestTime);
 
   const solvedCount = useCountUp(data?.stats?.totalSolved || 979, 700);
   const streakDays = useCountUp(data?.stats?.currentStreak || 19, 700);
@@ -142,12 +153,7 @@ export default function Dashboard() {
               </p>
               <p className="text-[10px] font-mono text-verdict-ac font-semibold">Registered</p>
             </div>
-            <div className="text-right font-mono bg-white border border-app-border px-3 py-1.5 rounded-lg shadow-sm">
-              <div className="text-sm font-bold text-accent tabular">
-                {countdown.hours}h {countdown.minutes}m {countdown.seconds}s
-              </div>
-              <div className="text-[9px] uppercase tracking-wider text-ink-muted">Ticking Live</div>
-            </div>
+            <ContestCountdown targetTime={nextContestTime} />
           </div>
         </div>
       </Card>
@@ -321,7 +327,7 @@ export default function Dashboard() {
         <Card className="p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-ink">Connected Platforms</h2>
-            <Link to="/settings" className="text-xs text-accent hover:underline">
+            <Link to="/onboarding" className="text-xs text-accent hover:underline">
               Manage
             </Link>
           </div>
@@ -357,11 +363,12 @@ export default function Dashboard() {
                     <Button
                       size="sm"
                       variant="secondary"
+                      aria-label={`Sync ${p.name}`}
                       onClick={() => handleSyncPlatform(p.id)}
                       disabled={isSyncing}
                       className="h-6 px-2 text-[10px]"
                     >
-                      <RefreshCw size={10} className={isSyncing ? 'animate-spin text-accent' : ''} />
+                      <RefreshCw size={10} aria-hidden className={isSyncing ? 'animate-spin text-accent' : ''} />
                     </Button>
                   )}
                 </div>
