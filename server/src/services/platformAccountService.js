@@ -50,13 +50,13 @@ function toSafeAccount(record) {
   return safeAccount;
 }
 
+function hashChallengeCode(challengeCode) {
+  return crypto.createHash('sha256').update(challengeCode.trim()).digest('hex');
+}
+
 function generateChallengeCode() {
   // 24 hex chars (96-bit entropy) fits Codeforces Organization (<= 30 chars) and Name (<= 50 chars) limits
   return crypto.randomBytes(12).toString('hex');
-}
-
-function hashChallengeCode(challengeCode) {
-  return crypto.createHash('sha256').update(challengeCode.trim()).digest('hex');
 }
 
 function codesMatch(expectedHash, providedCode) {

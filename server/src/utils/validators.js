@@ -10,12 +10,26 @@ const Joi = require('joi');
 const registerSchema = Joi.object({
   name: Joi.string().trim().max(100).required(),
   email: Joi.string().email().lowercase().trim().required(),
+  handle: Joi.string().trim().min(2).max(100).pattern(/^[a-zA-Z0-9_.-]+$/),
+  username: Joi.string().trim().min(2).max(100).pattern(/^[a-zA-Z0-9_.-]+$/),
   password: Joi.string()
     .min(12)
     .max(128)
     .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/)
     .required(),
-});
+  timezone: Joi.string()
+    .trim()
+    .max(64)
+    .custom((timezone, helpers) => {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: timezone });
+        return timezone;
+      } catch {
+        return helpers.error('any.invalid');
+      }
+    })
+    .messages({ 'any.invalid': 'timezone must be a valid IANA timezone.' }),
+}).oxor('handle', 'username');
 
 const loginSchema = Joi.object({
   email: Joi.string().email().lowercase().trim().required(),

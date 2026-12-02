@@ -12,7 +12,7 @@ const Onboarding = lazy(() => import('../pages/Onboarding'));
 const Dashboard = lazy(() => import('../pages/Dashboard'));
 const Problems = lazy(() => import('../pages/Problems'));
 const Analytics = lazy(() => import('../pages/Analytics'));
-const Contests = lazy(() => import('../pages/Contests'));
+const Contests = lazy(() => import('../pages/ContestHub'));
 const Goals = lazy(() => import('../pages/Goals'));
 const Coach = lazy(() => import('../pages/Coach'));
 const Settings = lazy(() => import('../pages/Settings'));

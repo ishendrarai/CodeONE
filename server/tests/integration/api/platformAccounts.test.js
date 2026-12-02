@@ -8,9 +8,9 @@
  */
 
 const request = require('supertest');
+const crypto = require('crypto');
 const app = require('../../../src/app');
 const prisma = require('../../../src/config/database');
-const crypto = require('crypto');
 const { signAccessToken } = require('../../../src/utils/jwt');
 const adapterRegistry = require('../../../src/integrations/adapters');
 const { SourceUnavailableError } = require('../../../src/integrations/adapters/errors');
@@ -348,7 +348,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
     );
   });
 
-  test('9. Expired verification code clears DB token, marks failed, and rejects with 410', async () => {
+  test('9. Expired verification code clears DB token, resets to unverified, and rejects with 409', async () => {
     const expiredToken = 'CODEONE-VERIFY-EXPIRED12345';
     jest.spyOn(prisma.platformAccount, 'findUnique').mockResolvedValue({
       id: ACCOUNT_ID,
