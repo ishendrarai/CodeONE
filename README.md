@@ -198,7 +198,8 @@ Copy `.env.example` to `.env` in both `server/` and `client/` and set your own v
 | `OAUTH_CALLBACK_BASE_URL` | API auth base URL for Google/GitHub callbacks |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google OAuth credentials |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | Optional GitHub OAuth credentials |
-| `AI_API_KEY` | Key for the AI coach (optional; the coach is disabled without it) |
+| `ANTHROPIC_API_KEY` | Optional key for Anthropic-powered coaching; a local, activity-grounded response is used when unset |
+| `ANTHROPIC_MODEL` | Optional Anthropic model name (defaults to `claude-sonnet-4-6`) |
 
 Refresh tokens are opaque random values stored as SHA-256 hashes in the database; no
 refresh-token signing secret is required. See [API authentication docs](./docs/API.md)

@@ -107,8 +107,43 @@ const userProfileUpdateSchema = Joi.object({
     timezone: Joi.string().trim().max(64),
     theme: Joi.string().valid('light', 'dark', 'system'),
     dailyGoal: Joi.number().integer().min(1).max(50),
+    privacy: Joi.object({
+      profileVisibility: Joi.string().valid('public', 'private'),
+      showRatings: Joi.boolean(),
+      showSolvedHistory: Joi.boolean(),
+      showPlatformHandles: Joi.boolean(),
+    }),
+    notifications: Joi.object({
+      emailContestReminders: Joi.boolean(),
+      emailWeeklyDigest: Joi.boolean(),
+      inAppContestReminders: Joi.boolean(),
+      inAppStreakAlerts: Joi.boolean(),
+      inAppGoalUpdates: Joi.boolean(),
+    }),
   }).unknown(true),
 }).min(1);
+
+const accountDeleteSchema = Joi.object({
+  confirmText: Joi.string().valid('DELETE').required(),
+  password: Joi.string().optional(),
+});
+
+const exportQuerySchema = Joi.object({
+  format: Joi.string().valid('json', 'csv').default('json'),
+});
+
+const securityActivityQuerySchema = Joi.object({
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(100).default(20),
+});
+
+const coachConversationSchema = Joi.object({
+  title: Joi.string().trim().min(1).max(200).optional(),
+});
+
+const coachMessageSchema = Joi.object({
+  content: Joi.string().trim().min(1).max(4000).required(),
+});
 
 module.exports = {
   registerSchema,
@@ -121,4 +156,9 @@ module.exports = {
   goalSchema,
   goalUpdateSchema,
   userProfileUpdateSchema,
+  accountDeleteSchema,
+  exportQuerySchema,
+  securityActivityQuerySchema,
+  coachConversationSchema,
+  coachMessageSchema,
 };

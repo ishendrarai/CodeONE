@@ -20,6 +20,7 @@ const contestRoutes = require('./contestRoutes');
 const goalRoutes = require('./goalRoutes');
 const notificationRoutes = require('./notificationRoutes');
 const syncRoutes = require('./syncRoutes');
+const coachRoutes = require('./coachRoutes');
 
 router.use('/auth', authRoutes);
 router.use('/admin', adminRoutes);
@@ -33,6 +34,7 @@ router.use('/contests', contestRoutes);
 router.use('/goals', goalRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/sync', syncRoutes);
+router.use('/coach', coachRoutes);
 
 // Health check endpoint
 router.get('/health', (req, res) => {

@@ -17,6 +17,42 @@ export async function updateUserProfile(updates) {
   return data.data;
 }
 
+export async function getActiveSessions(signal) {
+  const { data } = await api.get('/users/me/sessions', { signal });
+  return data.data.sessions;
+}
+
+export async function revokeActiveSession(sessionId) {
+  const { data } = await api.delete(`/users/me/sessions/${sessionId}`);
+  return data.data;
+}
+
+export async function revokeOtherSessions() {
+  const { data } = await api.delete('/users/me/sessions');
+  return data.data;
+}
+
+export async function getSecurityActivity({ page = 1, limit = 20, signal } = {}) {
+  const { data } = await api.get('/users/me/security-activity', {
+    params: { page, limit },
+    signal,
+  });
+  return data.data;
+}
+
+export async function exportUserData(format) {
+  const { data } = await api.get('/users/me/export', {
+    params: { format },
+    responseType: 'blob',
+  });
+  return data;
+}
+
+export async function deleteUserAccount(confirmation) {
+  const { data } = await api.delete('/users/me', { data: confirmation });
+  return data;
+}
+
 export async function getLinkedPlatformAccounts(signal) {
   const { data } = await api.get('/platform-accounts', { signal });
   return data.data;
