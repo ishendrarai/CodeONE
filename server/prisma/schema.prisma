@@ -50,6 +50,7 @@ model User {
   userProblems     UserProblem[]
   goals            Goal[]
   notifications    Notification[]
+  contestReminders ContestReminder[]
   auditLogs        AuditLog[]        @relation("ActorAuditLogs")
 
   @@map("users")
@@ -121,19 +122,19 @@ model RefreshToken {
 // 5. Platform Accounts (platform_accounts)
 // ------------------------------------------------------------------------------
 model PlatformAccount {
-  id                 String    @id @default(uuid()) @db.Uuid
-  userId             String    @map("user_id") @db.Uuid
-  platformName       String    @map("platform_name") @db.VarChar(50)
-  username           String    @db.VarChar(100)
+  id                    String    @id @default(uuid()) @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  platformName          String    @map("platform_name") @db.VarChar(50)
+  username              String    @db.VarChar(100)
   verificationStatus    String    @default("unverified") @map("verification_status") @db.VarChar(20) // 'unverified', 'pending', 'verified', 'failed'
-  verificationToken     String?   @map("verification_token") @db.VarChar(64)
+  verificationTokenHash String?   @map("verification_token_hash") @db.VarChar(64)
   verificationExpiresAt DateTime? @map("verification_expires_at") @db.Timestamptz
   verifiedAt            DateTime? @map("verified_at") @db.Timestamptz
-  rating             Int?
-  rank               String?   @db.VarChar(50)
-  lastSynced         DateTime? @map("last_synced") @db.Timestamptz
-  isActive           Boolean   @default(true) @map("is_active")
-  syncFrequency      Int       @default(3600) @map("sync_frequency") // in seconds
+  rating                Int?
+  rank                  String?   @db.VarChar(50)
+  lastSynced            DateTime? @map("last_synced") @db.Timestamptz
+  isActive              Boolean   @default(true) @map("is_active")
+  syncFrequency         Int       @default(3600) @map("sync_frequency") // in seconds
 
   user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   submissions           Submission[]
@@ -265,10 +266,26 @@ model Contest {
 
   ratingHistory         RatingHistory[]
   contestParticipations ContestParticipation[]
+  reminders             ContestReminder[]
+  notifications         Notification[]
 
   @@unique([platform, externalId])
   @@index([startTime], name: "idx_contests_start")
   @@map("contests")
+}
+
+model ContestReminder {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  contestId String   @map("contest_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contest Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, contestId])
+  @@index([contestId], map: "contest_reminders_contest_id_idx")
+  @@map("contest_reminders")
 }
 
 // ------------------------------------------------------------------------------
@@ -315,12 +332,15 @@ model Notification {
   type      String    @db.VarChar(50) // 'contest_reminder', 'streak_alert', etc.
   title     String    @db.VarChar(150)
   body      String?   @db.Text
+  contestId String?   @map("contest_id") @db.Uuid
   readAt    DateTime? @map("read_at") @db.Timestamptz
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contest Contest? @relation(fields: [contestId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt], name: "idx_notifications_user_unread")
+  @@index([userId, contestId, type], map: "notifications_user_contest_type_idx")
   @@map("notifications")
 }
 

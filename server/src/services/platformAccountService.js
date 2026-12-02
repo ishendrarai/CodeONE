@@ -32,7 +32,7 @@ const SAFE_ACCOUNT_SELECT = {
 
 const ACCOUNT_WITH_CHALLENGE_SELECT = {
   ...SAFE_ACCOUNT_SELECT,
-  verificationToken: true,
+  verificationTokenHash: true,
   verificationExpiresAt: true,
 };
 
@@ -46,8 +46,12 @@ function createServiceError(message, statusCode, code, details) {
 
 function toSafeAccount(record) {
   if (!record) return record;
-  const { verificationToken: _token, verificationExpiresAt: _exp, ...safeAccount } = record;
+  const { verificationTokenHash: _tokenHash, verificationExpiresAt: _exp, ...safeAccount } = record;
   return safeAccount;
+}
+
+function hashChallengeCode(challengeCode) {
+  return crypto.createHash('sha256').update(challengeCode.trim()).digest('hex');
 }
 
 function generateChallengeCode() {
@@ -55,16 +59,17 @@ function generateChallengeCode() {
   return `CODEONE-VERIFY-${token}`;
 }
 
-function codesMatch(expectedCode, providedCode) {
-  if (typeof expectedCode !== 'string' || typeof providedCode !== 'string') {
+function codesMatch(expectedHash, providedCode) {
+  if (
+    typeof expectedHash !== 'string' ||
+    !/^[a-f0-9]{64}$/i.test(expectedHash) ||
+    typeof providedCode !== 'string'
+  ) {
     return false;
   }
-  const normalizedExpected = Buffer.from(expectedCode.trim().toUpperCase(), 'utf8');
-  const normalizedProvided = Buffer.from(providedCode.trim().toUpperCase(), 'utf8');
-  if (normalizedExpected.length !== normalizedProvided.length) {
-    return false;
-  }
-  return crypto.timingSafeEqual(normalizedExpected, normalizedProvided);
+  const expected = Buffer.from(expectedHash, 'hex');
+  const provided = Buffer.from(hashChallengeCode(providedCode), 'hex');
+  return crypto.timingSafeEqual(expected, provided);
 }
 
 function buildVerificationInstructions(platformName, handle, challengeCode, expiresAt) {
@@ -173,7 +178,7 @@ async function linkAccount(userId, platform, username) {
         platformName,
         username: normalizedHandle,
         verificationStatus: 'unverified',
-        verificationToken: challengeCode,
+        verificationTokenHash: hashChallengeCode(challengeCode),
         verificationExpiresAt: expiresAt,
       },
       select: SAFE_ACCOUNT_SELECT,
@@ -247,10 +252,7 @@ async function verifyAccountOwnership(userId, accountId, payload = {}) {
   const shouldInitiate =
     options.action === 'initiate' ||
     options.regenerate === true ||
-    (!options.verificationCode &&
-      options.action !== 'verify' &&
-      !accountRecord.verificationToken &&
-      accountRecord.verificationStatus === 'unverified');
+    (!options.verificationCode && options.action !== 'verify');
 
   if (shouldInitiate) {
     const challengeCode = generateChallengeCode();
@@ -260,7 +262,7 @@ async function verifyAccountOwnership(userId, accountId, payload = {}) {
       where: { id: accountId },
       data: {
         verificationStatus: 'pending',
-        verificationToken: challengeCode,
+        verificationTokenHash: hashChallengeCode(challengeCode),
         verificationExpiresAt: expiresAt,
       },
       select: SAFE_ACCOUNT_SELECT,
@@ -289,7 +291,7 @@ async function verifyAccountOwnership(userId, accountId, payload = {}) {
     return { account: toSafeAccount(updatedPending), verification };
   }
 
-  if (accountRecord.verifiedAt && !accountRecord.verificationToken) {
+  if (accountRecord.verifiedAt && !accountRecord.verificationTokenHash) {
     throw createServiceError(
       'Verification code has already been used. Request a new verification code.',
       409,
@@ -297,7 +299,7 @@ async function verifyAccountOwnership(userId, accountId, payload = {}) {
     );
   }
 
-  if (!accountRecord.verificationToken || !accountRecord.verificationExpiresAt) {
+  if (!accountRecord.verificationTokenHash || !accountRecord.verificationExpiresAt) {
     throw createServiceError(
       'No active verification challenge found. Request a new verification code.',
       400,
@@ -311,7 +313,7 @@ async function verifyAccountOwnership(userId, accountId, payload = {}) {
       where: { id: accountId },
       data: {
         verificationStatus: 'failed',
-        verificationToken: null,
+        verificationTokenHash: null,
         verificationExpiresAt: null,
       },
     });
@@ -324,7 +326,7 @@ async function verifyAccountOwnership(userId, accountId, payload = {}) {
 
   if (
     options.verificationCode &&
-    !codesMatch(accountRecord.verificationToken, options.verificationCode)
+    !codesMatch(accountRecord.verificationTokenHash, options.verificationCode)
   ) {
     throw createServiceError(
       'Incorrect verification code provided.',
@@ -337,7 +339,7 @@ async function verifyAccountOwnership(userId, accountId, payload = {}) {
   const adapter = adapterRegistry.getAdapter(accountRecord.platformName);
   const verificationOutcome = await adapter.verifyOwnership(
     accountRecord.username,
-    accountRecord.verificationToken
+    options.verificationCode
   );
   const isOwner =
     typeof verificationOutcome === 'boolean'
@@ -400,7 +402,7 @@ async function verifyAccountOwnership(userId, accountId, payload = {}) {
       data: {
         username: canonicalUsername,
         verificationStatus: 'verified',
-        verificationToken: null,
+        verificationTokenHash: null,
         verificationExpiresAt: null,
         verifiedAt: new Date(),
         rating: profileSnapshot.rating ?? accountRecord.rating,

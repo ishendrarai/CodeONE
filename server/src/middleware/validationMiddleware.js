@@ -24,7 +24,7 @@ function validate(schema, source = 'body') {
         success: false,
         error: {
           code: ERROR_CODES.VALIDATION_ERROR,
-          message: 'Invalid request data.',
+          message: `Invalid request data: ${details[0].issue}`,
           details,
         },
       });

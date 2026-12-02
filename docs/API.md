@@ -12,7 +12,7 @@ after seven days.
 
 | Method | Path | Request | Success response |
 |---|---|---|---|
-| POST | `/auth/signup` | `{ "name", "email", "password" }` | `201`, `{ user, accessToken }`, refresh cookie |
+| POST | `/auth/signup` | `{ "name", "email", "handle", "password", "timezone" }` | `201`, `{ user, accessToken }`, refresh cookie |
 | POST | `/auth/register` | Same as signup (compatibility alias) | Same as signup |
 | POST | `/auth/login` | `{ "email", "password" }` | `200`, `{ user, accessToken }`, refresh cookie |
 | POST | `/auth/refresh` | Refresh cookie | `200`, `{ accessToken }`, rotated refresh cookie |
@@ -24,9 +24,15 @@ after seven days.
 | GET | `/admin/users?page=1&limit=20` | Admin Bearer token | Paginated users with masked emails |
 | PATCH | `/admin/users/:id/role` | `{ "role": "user" \| "admin" }` | Updated user role |
 | GET | `/admin/audit-logs?page=1&limit=20&action=LOGIN_FAILED&status=failure&userId=...` | Admin Bearer token | Paginated matching audit logs |
+| GET | `/contests/upcoming?platform=codeforces&limit=50` | Bearer access token | Upcoming and live contests, including the caller's reminder state |
+| POST | `/contests/:contestId/reminder` | `{ "enabled": true }` | Creates or removes the caller's reminder and its in-app notification |
+| GET | `/notifications?page=1&limit=20&unreadOnly=false` | Bearer access token | Notifications, unread count, and total |
+| PATCH | `/notifications/:id/read` | Bearer access token | Marks one caller-owned notification as read |
+| PATCH | `/notifications/read-all` | Bearer access token | Marks all caller-owned notifications as read |
 
-Signup passwords must contain at least 12 characters, including lowercase, uppercase,
-a number, and a symbol. Five consecutive failed password attempts lock the account for
+Signup accepts `handle` (or `username`) and an IANA `timezone`; these are saved to the
+user's settings. Signup passwords must contain at least 12 characters, including lowercase,
+uppercase, a number, and a symbol. Five consecutive failed password attempts lock the account for
 15 minutes. Access JWTs last exactly 15 minutes; refresh tokens are random opaque values,
 stored only as hashes, and rotated on every refresh. Reusing an old token revokes its
 entire token family.

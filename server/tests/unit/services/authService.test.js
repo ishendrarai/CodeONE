@@ -60,6 +60,23 @@ describe('authService security controls', () => {
     );
   });
 
+  it('returns a descriptive conflict when the registration email is already in use', async () => {
+    hashPassword.mockResolvedValue('hashed-password');
+    prisma.$transaction.mockRejectedValue({ code: 'P2002' });
+
+    await expect(
+      authService.register({
+        name: 'Astha Goswami',
+        email: 'astha@example.com',
+        password: 'StrongPass123!',
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'CONFLICT',
+      message: 'An account with this email already exists.',
+    });
+  });
+
   it('locks the account on the fifth failed password attempt', async () => {
     let failedLoginAttempts = 0;
     let lockUntil = null;

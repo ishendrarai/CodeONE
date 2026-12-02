@@ -45,6 +45,7 @@ function publicUser(user) {
     email: user.email,
     role: user.role,
     avatarUrl: user.avatarUrl,
+    handle: user.settings?.handle || undefined,
   };
 }
 
@@ -116,6 +117,10 @@ async function register(userData, metadata = {}) {
           email,
           passwordHash,
           role: 'USER',
+          settings: {
+            handle: userData.handle || userData.username || null,
+            timezone: userData.timezone || 'UTC',
+          },
         },
       });
       return createSession(user, metadata, tx);

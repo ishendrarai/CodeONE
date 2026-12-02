@@ -11,6 +11,7 @@ require('dotenv').config();
 const app = require('./app');
 const prisma = require('./config/database');
 const redisClient = require('./config/redis');
+const { startContestRefreshJob } = require('./jobs/contestRefresh');
 
 const PORT = process.env.PORT || 5000;
 
@@ -21,6 +22,7 @@ async function bootstrap() {
     try {
       await prisma.$connect();
       console.log('[Database] PostgreSQL connected successfully.');
+      startContestRefreshJob();
     } catch (dbErr) {
       console.warn('[Database Notice] PostgreSQL not reachable on local port 5432.');
       console.warn('[Database Notice] API server will run with mock/unconnected state until PostgreSQL is started.');

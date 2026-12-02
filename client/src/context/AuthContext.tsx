@@ -20,6 +20,7 @@ export interface AuthUser {
   id: string;
   name: string;
   email: string;
+  handle?: string;
   role?: string;
   avatarUrl?: string | null;
 }
@@ -32,6 +33,7 @@ interface AuthCredentials {
 interface RegistrationData extends AuthCredentials {
   name: string;
   handle?: string;
+  timezone?: string;
 }
 
 interface AuthContextValue {
@@ -194,6 +196,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               name: registrationData.name,
               email: registrationData.email,
               password: registrationData.password,
+              handle: registrationData.handle,
+              timezone: registrationData.timezone,
             }),
           );
       setAccessToken(session.accessToken);

@@ -105,4 +105,25 @@ describe('authentication forms', () => {
       );
     });
   });
+
+  it('shows the exact API registration error message', async () => {
+    const user = userEvent.setup();
+    authMocks.register.mockRejectedValueOnce({
+      response: { data: { error: { message: 'An account with this email already exists.' } } },
+    });
+    render(
+      <MemoryRouter>
+        <RegisterPage />
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText('Name'), 'Astha Goswami');
+    await user.type(screen.getByLabelText('Email'), 'astha@example.com');
+    await user.type(screen.getByLabelText('Username / handle'), 'astha_01');
+    await user.type(screen.getByLabelText('Password'), 'StrongPass123!');
+    await user.type(screen.getByLabelText('Confirm password'), 'StrongPass123!');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(await screen.findByText('An account with this email already exists.')).toBeTruthy();
+  });
 });

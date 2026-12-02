@@ -12,6 +12,8 @@ const authMiddleware = require('../middleware/authMiddleware');
 
 router.use(authMiddleware);
 
+router.get('/upcoming', contestController.getUpcomingContests);
+router.post('/:contestId/reminder', contestController.setReminder);
 router.get('/', contestController.getContests);
 router.get('/participations', contestController.getParticipations);
 

@@ -8,6 +8,7 @@
  */
 
 const request = require('supertest');
+const crypto = require('crypto');
 const app = require('../../../src/app');
 const prisma = require('../../../src/config/database');
 const { signAccessToken } = require('../../../src/utils/jwt');
@@ -17,6 +18,10 @@ const { SourceUnavailableError } = require('../../../src/integrations/adapters/e
 const USER_A = '11111111-1111-4111-8111-111111111111';
 const USER_B = '22222222-2222-4222-8222-222222222222';
 const ACCOUNT_ID = '33333333-3333-4333-8333-333333333333';
+
+function hashChallenge(code) {
+  return crypto.createHash('sha256').update(code).digest('hex');
+}
 
 function authHeader(userId = USER_A) {
   const token = signAccessToken({
@@ -123,7 +128,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
           platformName: 'codeforces',
           username: 'tourist',
           verificationStatus: 'unverified',
-          verificationToken: expect.stringMatching(/^CODEONE-VERIFY-[0-9A-F]{12}$/),
+          verificationTokenHash: expect.stringMatching(/^[a-f0-9]{64}$/),
           verificationExpiresAt: expect.any(Date),
         }),
       })
@@ -141,7 +146,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       platformName: 'codeforces',
       username: 'benq',
       verificationStatus: 'unverified',
-      verificationToken: 'CODEONE-VERIFY-OLD000000000',
+      verificationTokenHash: hashChallenge('CODEONE-VERIFY-OLD000000000'),
       verificationExpiresAt: new Date(Date.now() + 60000),
       verifiedAt: null,
       rating: null,
@@ -175,7 +180,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
         where: { id: ACCOUNT_ID },
         data: expect.objectContaining({
           verificationStatus: 'pending',
-          verificationToken: res.body.data.verification.challengeCode,
+          verificationTokenHash: hashChallenge(res.body.data.verification.challengeCode),
           verificationExpiresAt: expect.any(Date),
         }),
       })
@@ -190,7 +195,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       platformName: 'codeforces',
       username: 'um_nik',
       verificationStatus: 'pending',
-      verificationToken: activeToken,
+      verificationTokenHash: hashChallenge(activeToken),
       verificationExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
       verifiedAt: null,
       rating: null,
@@ -240,7 +245,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
         data: expect.objectContaining({
           username: 'Um_nik',
           verificationStatus: 'verified',
-          verificationToken: null,
+          verificationTokenHash: null,
           verificationExpiresAt: null,
           rating: 3450,
           rank: 'legendary grandmaster',
@@ -257,7 +262,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       platformName: 'codeforces',
       username: 'tourist',
       verificationStatus: 'pending',
-      verificationToken: activeToken,
+      verificationTokenHash: hashChallenge(activeToken),
       verificationExpiresAt: new Date(Date.now() + 5 * 60 * 1000),
       verifiedAt: null,
       rating: null,
@@ -296,7 +301,8 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       .send({});
 
     expect(res.status).toBe(200);
-    expect(verifyMock).toHaveBeenCalledWith('tourist', activeToken);
+    expect(res.body.data.verification.challengeCode).toMatch(/^CODEONE-VERIFY-[0-9A-F]{12}$/);
+    expect(verifyMock).not.toHaveBeenCalled();
   });
 
   test('7. Incorrect verification code is rejected with 400', async () => {
@@ -306,7 +312,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       platformName: 'codeforces',
       username: 'tourist',
       verificationStatus: 'pending',
-      verificationToken: 'CODEONE-VERIFY-ABCDEF123456',
+      verificationTokenHash: hashChallenge('CODEONE-VERIFY-ABCDEF123456'),
       verificationExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
       verifiedAt: null,
     });
@@ -328,7 +334,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       platformName: 'codeforces',
       username: 'tourist',
       verificationStatus: 'pending',
-      verificationToken: activeToken,
+      verificationTokenHash: hashChallenge(activeToken),
       verificationExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
       verifiedAt: null,
     });
@@ -360,7 +366,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       platformName: 'codeforces',
       username: 'tourist',
       verificationStatus: 'pending',
-      verificationToken: expiredToken,
+      verificationTokenHash: hashChallenge(expiredToken),
       verificationExpiresAt: new Date(Date.now() - 1000),
       verifiedAt: null,
     });
@@ -377,7 +383,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       where: { id: ACCOUNT_ID },
       data: {
         verificationStatus: 'failed',
-        verificationToken: null,
+        verificationTokenHash: null,
         verificationExpiresAt: null,
       },
     });
@@ -390,7 +396,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       platformName: 'codeforces',
       username: 'tourist',
       verificationStatus: 'verified',
-      verificationToken: null,
+      verificationTokenHash: null,
       verificationExpiresAt: null,
       verifiedAt: new Date(),
     });
@@ -425,7 +431,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       platformName: 'codeforces',
       username: 'tourist',
       verificationStatus: 'pending',
-      verificationToken: 'CODEONE-VERIFY-ABCDEF123456',
+      verificationTokenHash: hashChallenge('CODEONE-VERIFY-ABCDEF123456'),
       verificationExpiresAt: new Date(Date.now() + 60000),
       verifiedAt: null,
     });
@@ -470,7 +476,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       platformName: 'codeforces',
       username: 'tourist',
       verificationStatus: 'pending',
-      verificationToken: 'CODEONE-VERIFY-1234567890AB',
+      verificationTokenHash: hashChallenge('CODEONE-VERIFY-1234567890AB'),
       verificationExpiresAt: new Date(Date.now() + 60000),
     });
 
@@ -498,7 +504,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       platformName: 'codeforces',
       username: 'tourist',
       verificationStatus: 'pending',
-      verificationToken: activeToken,
+      verificationTokenHash: hashChallenge(activeToken),
       verificationExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
       verifiedAt: null,
     });

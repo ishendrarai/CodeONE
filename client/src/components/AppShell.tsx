@@ -2,6 +2,7 @@ import { BarChart3, CalendarDays, Code2, LayoutDashboard, Settings, Target, Trop
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/utils';
+import NotificationBell from './notifications/NotificationBell';
 
 const navigation = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -70,7 +71,8 @@ export default function AppShell() {
             CodeONE
           </NavLink>
           <div className="hidden text-sm font-medium text-ink-secondary md:block">Your coding workspace</div>
-          <div className="flex items-center gap-3" aria-label="Signed-in user">
+          <div className="flex items-center gap-3">
+            <NotificationBell />
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-subtle text-xs font-semibold text-accent">
               {initials}
             </span>
