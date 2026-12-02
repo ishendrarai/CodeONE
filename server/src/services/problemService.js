@@ -1,7 +1,7 @@
 /**
  * src/services/problemService.js
  * Layer: Services / Domain Logic
- * Responsibility: Handles problem catalogue queries, multi-tag AND filtering,
+ * Responsibility: Handles problem catalogue queries, multi-tag filtering,
  *                 and user problem state updates (status, notes, bookmarks).
  * Interaction: Invoked by problemController and userProblemController.
  */
@@ -10,6 +10,7 @@ const prisma = require('../config/database');
 const { ERROR_CODES } = require('../utils/constants');
 const AppError = require('../utils/appError');
 
+<<<<<<< Updated upstream
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACCEPTED_VERDICTS = ['accepted', 'ACCEPTED', 'ok', 'OK', 'ac', 'AC'];
 
@@ -51,10 +52,14 @@ function formatCatalogueProblem(problem, options = {}) {
 }
 
 async function searchCatalogue(userId, filters = {}, pagination = {}) {
+=======
+async function searchCatalogue(filters = {}, pagination = {}) {
+>>>>>>> Stashed changes
   const page = Math.max(1, Number(pagination.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(pagination.limit) || 20));
   const skip = (page - 1) * limit;
 
+<<<<<<< Updated upstream
   const andConditions = [];
 
   if (filters.platform && filters.platform !== 'all') {
@@ -248,10 +253,39 @@ async function searchCatalogue(userId, filters = {}, pagination = {}) {
   const where = andConditions.length > 0 ? { AND: andConditions } : {};
 
   const [problems, total] = await Promise.all([
+=======
+  const where = {
+    ...(filters.platform && filters.platform !== 'all' ? { platform: filters.platform } : {}),
+    ...(filters.difficulty && filters.difficulty !== 'all' ? { difficulty: filters.difficulty } : {}),
+    ...(filters.search
+      ? {
+          OR: [
+            { title: { contains: filters.search, mode: 'insensitive' } },
+            { problemId: { contains: filters.search, mode: 'insensitive' } },
+          ],
+        }
+      : {}),
+  };
+
+  if (filters.tags) {
+    const tagList = String(filters.tags)
+      .split(',')
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+    if (tagList.length > 0) {
+      where.AND = tagList.map((tagName) => ({
+        problemTags: { some: { tag: { name: tagName } } },
+      }));
+    }
+  }
+
+  const [problems, total] = await prisma.$transaction([
+>>>>>>> Stashed changes
     prisma.problem.findMany({
       where,
       skip,
       take: limit,
+<<<<<<< Updated upstream
       orderBy: [{ addedAt: 'desc' }, { title: 'asc' }],
       include: {
         problemTags: {
@@ -268,28 +302,55 @@ async function searchCatalogue(userId, filters = {}, pagination = {}) {
           },
           select: { id: true },
           take: 1,
+=======
+      orderBy: { addedAt: 'desc' },
+      include: {
+        problemTags: {
+          include: { tag: { select: { name: true } } },
+>>>>>>> Stashed changes
         },
       },
     }),
     prisma.problem.count({ where }),
   ]);
 
+<<<<<<< Updated upstream
   const isUpsolveTab = filters.tab === 'upsolve';
 
   return {
     data: problems.map((p) => formatCatalogueProblem(p, { isUpsolve: isUpsolveTab })),
+=======
+  const data = problems.map((p) => ({
+    id: p.id,
+    platform: p.platform,
+    problemId: p.problemId,
+    title: p.title,
+    difficulty: p.difficulty || 'medium',
+    difficultyRating: p.difficultyRating,
+    url: p.url,
+    tags: p.problemTags.map((pt) => pt.tag.name),
+  }));
+
+  return {
+    data,
+>>>>>>> Stashed changes
     meta: {
       pagination: {
         page,
         limit,
         total,
+<<<<<<< Updated upstream
         totalPages: Math.max(1, Math.ceil(total / limit)),
+=======
+        totalPages: Math.ceil(total / limit) || 0,
+>>>>>>> Stashed changes
       },
     },
   };
 }
 
 async function getUserProblemState(userId, problemId) {
+<<<<<<< Updated upstream
   assertValidUuid(problemId, 'problemId');
 
   const problem = await prisma.problem.findUnique({
@@ -383,6 +444,31 @@ async function updateUserProblemState(userId, problemId, updates = {}) {
   }
 
   return saved;
+=======
+  return prisma.userProblem.findUnique({
+    where: { userId_problemId: { userId, problemId } },
+  });
+}
+
+async function updateUserProblemState(userId, problemId, updates = {}) {
+  return prisma.userProblem.upsert({
+    where: { userId_problemId: { userId, problemId } },
+    update: {
+      ...(updates.status ? { status: updates.status } : {}),
+      ...(typeof updates.isBookmarked === 'boolean' ? { isBookmarked: updates.isBookmarked } : {}),
+      ...(updates.notes !== undefined ? { notes: updates.notes } : {}),
+      ...(updates.status === 'solved' ? { solvedAt: new Date() } : {}),
+    },
+    create: {
+      userId,
+      problemId,
+      status: updates.status || 'todo',
+      isBookmarked: Boolean(updates.isBookmarked),
+      notes: updates.notes || null,
+      solvedAt: updates.status === 'solved' ? new Date() : null,
+    },
+  });
+>>>>>>> Stashed changes
 }
 
 module.exports = {

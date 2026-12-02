@@ -4,7 +4,9 @@
  * Responsibility: Password and OAuth authentication, session issuance, and refresh-token rotation.
  */
 
+const jwt = require('jsonwebtoken');
 const prisma = require('../config/database');
+const emailService = require('./emailService');
 const { hashPassword, verifyPassword } = require('../utils/password');
 const {
   signAccessToken,
@@ -398,10 +400,89 @@ async function handleOAuthLogin(provider, profile, metadata = {}) {
   return session;
 }
 
+async function requestPasswordReset(rawEmail, metadata = {}) {
+  const email = String(rawEmail || '').trim().toLowerCase();
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, email: true },
+  });
+
+  let delivery = { delivered: false };
+  let devResetUrl;
+  if (user) {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      throw authError('Password reset is unavailable because JWT_SECRET is not configured.', 503, 'SERVICE_UNAVAILABLE');
+    }
+    const resetToken = jwt.sign(
+      { sub: user.id, purpose: 'password_reset' },
+      secret,
+      { expiresIn: '15m' }
+    );
+    const frontendBase = (process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+    const resetUrl = `${frontendBase}/reset-password?token=${encodeURIComponent(resetToken)}`;
+    delivery = await emailService.sendPasswordResetEmail(user.email, resetUrl);
+    if (!delivery.delivered && process.env.NODE_ENV !== 'production') {
+      devResetUrl = resetUrl;
+    }
+    audit('PASSWORD_RESET_REQUESTED', 'success', user.id, {
+      ...metadata,
+      metadata: { delivered: delivery.delivered },
+    });
+  }
+
+  return {
+    message: 'If an account with that email exists, a password reset link has been sent.',
+    delivered: delivery.delivered,
+    ...(devResetUrl ? { devResetUrl } : {}),
+  };
+}
+
+async function resetPassword(token, newPassword, metadata = {}) {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw authError('Password reset is unavailable.', 503, 'SERVICE_UNAVAILABLE');
+  }
+
+  let payload;
+  try {
+    payload = jwt.verify(String(token || ''), secret);
+  } catch {
+    throw authError('Invalid or expired password reset token.', 400, 'VALIDATION_ERROR');
+  }
+
+  if (!payload || payload.purpose !== 'password_reset' || !payload.sub) {
+    throw authError('Invalid password reset token.', 400, 'VALIDATION_ERROR');
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+  const now = new Date();
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: payload.sub },
+      data: { passwordHash, failedLoginAttempts: 0, lockUntil: null },
+    });
+    await tx.userSession.updateMany({
+      where: { userId: payload.sub, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    await tx.refreshToken.updateMany({
+      where: { userId: payload.sub, isRevoked: false },
+      data: { isRevoked: true },
+    });
+  }, AUTH_TRANSACTION_OPTIONS);
+
+  audit('PASSWORD_RESET_COMPLETED', 'success', payload.sub, metadata);
+  return { message: 'Your password has been reset. Please sign in.' };
+}
+
 module.exports = {
   register,
   login,
   refreshSession,
   logout,
   handleOAuthLogin,
+  requestPasswordReset,
+  resetPassword,
 };

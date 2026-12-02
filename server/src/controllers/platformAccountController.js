@@ -27,19 +27,6 @@ async function linkAccount(req, res, next) {
   }
 }
 
-async function verifyAccount(req, res, next) {
-  try {
-    const result = await platformAccountService.verifyAccountOwnership(
-      req.user.sub,
-      req.params.id,
-      req.body
-    );
-    return res.status(200).json({ success: true, data: result });
-  } catch (err) {
-    next(err);
-  }
-}
-
 async function unlinkAccount(req, res, next) {
   try {
     await platformAccountService.unlinkAccount(req.user.sub, req.params.id);
@@ -52,7 +39,6 @@ async function unlinkAccount(req, res, next) {
 module.exports = {
   getAccounts,
   linkAccount,
-  verifyAccount,
   unlinkAccount,
 };
 

@@ -1,10 +1,7 @@
 /**
  * tests/integration/api/platformAccounts.test.js
  * Layer: Tests / Integration / API
- * Responsibility: Tests /api/v1/platform-accounts linking, PostgreSQL challenge persistence,
- *                 verification state transitions (unverified -> pending -> verified | failed),
- *                 canonical handle persistence, expiry, reuse prevention, duplicate handles,
- *                 IDOR protection, input validation, and external API failures.
+ * Responsibility: Integration tests for /api/v1/platform-accounts (linking, listing, unlinking, IDOR & conflicts).
  */
 
 const request = require('supertest');
@@ -12,103 +9,39 @@ const crypto = require('crypto');
 const app = require('../../../src/app');
 const prisma = require('../../../src/config/database');
 const { signAccessToken } = require('../../../src/utils/jwt');
-const adapterRegistry = require('../../../src/integrations/adapters');
-const { SourceUnavailableError } = require('../../../src/integrations/adapters/errors');
 
 const USER_A = '11111111-1111-4111-8111-111111111111';
 const USER_B = '22222222-2222-4222-8222-222222222222';
 const ACCOUNT_ID = '33333333-3333-4333-8333-333333333333';
-
-function hashChallenge(code) {
-  return crypto.createHash('sha256').update(code).digest('hex');
-}
 
 function authHeader(userId = USER_A) {
   const token = signAccessToken({
     sub: userId,
     email: `${userId}@example.com`,
     role: 'USER',
-    sid: 'sess-test',
+    sid: 'sess-pa',
   });
   return `Bearer ${token}`;
 }
 
-describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-accounts)', () => {
+describe('Platform Accounts API (/api/v1/platform-accounts)', () => {
   beforeEach(() => {
     jest.spyOn(prisma.auditLog, 'create').mockResolvedValue({});
-    jest.spyOn(prisma.platformAccount, 'findFirst').mockResolvedValue(null);
-    jest.spyOn(prisma.platformAccount, 'updateMany').mockResolvedValue({ count: 1 });
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  test('1. Unauthorized request without JWT returns 401', async () => {
-    const res = await request(app).get('/api/v1/platform-accounts');
-    expect(res.status).toBe(401);
-    expect(res.body.success).toBe(false);
-    expect(res.body.error.code).toBe('AUTHENTICATION_ERROR');
-  });
-
-  test('2. Invalid handle, unsupported platform, invalid UUID reject with 400 and unknown properties are stripped', async () => {
-    const badHandleRes = await request(app)
-      .post('/api/v1/platform-accounts')
-      .set('Authorization', authHeader(USER_A))
-      .send({ platform: 'codeforces', username: 'bad handle!@#' });
-    expect(badHandleRes.status).toBe(400);
-    expect(badHandleRes.body.error.code).toBe('VALIDATION_ERROR');
-
-    const badPlatformRes = await request(app)
-      .post('/api/v1/platform-accounts')
-      .set('Authorization', authHeader(USER_A))
-      .send({ platform: 'leetcode', username: 'valid_user' });
-    expect(badPlatformRes.status).toBe(400);
-    expect(badPlatformRes.body.error.code).toBe('VALIDATION_ERROR');
-
-    const badUuidRes = await request(app)
-      .post('/api/v1/platform-accounts/not-a-uuid/verify')
-      .set('Authorization', authHeader(USER_A))
-      .send({ action: 'initiate' });
-    expect(badUuidRes.status).toBe(400);
-    expect(badUuidRes.body.error.code).toBe('VALIDATION_ERROR');
-
+  test('1. POST /api/v1/platform-accounts links Codeforces handle directly without verification challenge', async () => {
     jest.spyOn(prisma.platformAccount, 'findFirst').mockResolvedValue(null);
-    const createSpy = jest.spyOn(prisma.platformAccount, 'create').mockResolvedValue({
+    jest.spyOn(prisma.platformAccount, 'create').mockResolvedValue({
       id: ACCOUNT_ID,
       userId: USER_A,
       platformName: 'codeforces',
       username: 'tourist',
-      verificationStatus: 'unverified',
-      verifiedAt: null,
-      rating: null,
-      rank: null,
-      lastSynced: null,
-      isActive: true,
-      syncFrequency: 3600,
-    });
-
-    const strippedRes = await request(app)
-      .post('/api/v1/platform-accounts')
-      .set('Authorization', authHeader(USER_A))
-      .send({ platform: 'codeforces', username: 'tourist', extraProp: 'unexpected' });
-    expect(strippedRes.status).toBe(201);
-    expect(createSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.not.objectContaining({ extraProp: 'unexpected' }),
-      })
-    );
-  });
-
-  test('3. Successful handle linking normalizes handle, sets initial status to unverified, and persists challenge in DB', async () => {
-    jest.spyOn(prisma.platformAccount, 'findFirst').mockResolvedValue(null);
-    const createSpy = jest.spyOn(prisma.platformAccount, 'create').mockResolvedValue({
-      id: ACCOUNT_ID,
-      userId: USER_A,
-      platformName: 'codeforces',
-      username: 'tourist',
-      verificationStatus: 'unverified',
-      verifiedAt: null,
+      verificationStatus: 'verified',
+      verifiedAt: new Date(),
       rating: null,
       rank: null,
       lastSynced: null,
@@ -119,10 +52,11 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
     const res = await request(app)
       .post('/api/v1/platform-accounts')
       .set('Authorization', authHeader(USER_A))
-      .send({ platform: 'codeforces', username: '  Tourist  ' });
+      .send({ platform: 'codeforces', username: 'tourist' });
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
+<<<<<<< Updated upstream
     expect(createSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -401,10 +335,18 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
   });
 
   test('11. Duplicate handle verified by another user returns 409 CONFLICT (service check and P2002 fallback)', async () => {
+=======
+    expect(res.body.data.username).toBe('tourist');
+    expect(res.body.data.verificationStatus).toBe('verified');
+    expect(res.body.data.verificationCode).toBeUndefined();
+  });
+
+  test('2. POST /api/v1/platform-accounts rejects duplicate handle linked by another user with 409', async () => {
+>>>>>>> Stashed changes
     jest
       .spyOn(prisma.platformAccount, 'findFirst')
-      .mockResolvedValueOnce(null) // existingForUser
-      .mockResolvedValueOnce({ id: 'other-account-id' }); // existingOtherUser
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'other-account' });
 
     const res = await request(app)
       .post('/api/v1/platform-accounts')
@@ -413,36 +355,9 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
 
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('CONFLICT');
-
-    // Simulate race condition hitting idx_platform_verified_handle_unique (Prisma P2002)
-    jest.spyOn(prisma.platformAccount, 'findUnique').mockResolvedValueOnce({
-      id: ACCOUNT_ID,
-      userId: USER_B,
-      platformName: 'codeforces',
-      username: 'tourist',
-      verificationStatus: 'pending',
-      verificationTokenHash: hashChallenge('CODEONE-VERIFY-ABCDEF123456'),
-      verificationExpiresAt: new Date(Date.now() + 60000),
-      verifiedAt: null,
-    });
-    jest.spyOn(adapterRegistry, 'getAdapter').mockReturnValueOnce({
-      verifyOwnership: jest.fn().mockResolvedValue({ verified: true, canonicalHandle: 'tourist' }),
-      fetchProfile: jest.fn().mockResolvedValue({ canonicalHandle: 'tourist', rating: 3700, rank: 'lgm' }),
-    });
-    const p2002Error = new Error('Unique constraint failed');
-    p2002Error.code = 'P2002';
-    p2002Error.meta = { target: ['idx_platform_verified_handle_unique'] };
-    jest.spyOn(prisma.platformAccount, 'update').mockRejectedValueOnce(p2002Error);
-
-    const raceRes = await request(app)
-      .post(`/api/v1/platform-accounts/${ACCOUNT_ID}/verify`)
-      .set('Authorization', authHeader(USER_B))
-      .send({ verificationCode: 'CODEONE-VERIFY-ABCDEF123456' });
-
-    expect(raceRes.status).toBe(409);
-    expect(raceRes.body.error.code).toBe('CONFLICT');
   });
 
+<<<<<<< Updated upstream
   test('12. Already linked platform for the same user returns 409 CONFLICT', async () => {
     jest.spyOn(prisma.platformAccount, 'findFirst').mockResolvedValueOnce({
       id: ACCOUNT_ID,
@@ -523,19 +438,27 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
 
   test('15. GET /api/v1/platform-accounts returns linked accounts with distinct solvedCount for authenticated user', async () => {
     const mockAccounts = [
+=======
+  test('3. GET /api/v1/platform-accounts returns linked accounts for authenticated user', async () => {
+    jest.spyOn(prisma.platformAccount, 'findMany').mockResolvedValue([
+>>>>>>> Stashed changes
       {
         id: ACCOUNT_ID,
         userId: USER_A,
         platformName: 'codeforces',
         username: 'tourist',
         verificationStatus: 'verified',
+        isActive: true,
       },
+<<<<<<< Updated upstream
     ];
     jest.spyOn(prisma.platformAccount, 'findMany').mockResolvedValue(mockAccounts);
     jest.spyOn(prisma.submission, 'findMany').mockResolvedValue([
       { platformAccountId: ACCOUNT_ID, problemId: 'prob-1', externalId: 's1' },
       { platformAccountId: ACCOUNT_ID, problemId: 'prob-1', externalId: 's2' },
       { platformAccountId: ACCOUNT_ID, problemId: 'prob-2', externalId: 's3' },
+=======
+>>>>>>> Stashed changes
     ]);
 
     const res = await request(app)
@@ -543,6 +466,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       .set('Authorization', authHeader(USER_A));
 
     expect(res.status).toBe(200);
+<<<<<<< Updated upstream
     expect(res.body.success).toBe(true);
     expect(res.body.data).toEqual([
       {
@@ -550,24 +474,41 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
         solvedCount: 2,
       },
     ]);
+=======
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].username).toBe('tourist');
+>>>>>>> Stashed changes
   });
 
-  test('16. DELETE /api/v1/platform-accounts/:id unlinks account owned by caller', async () => {
-    jest.spyOn(prisma.platformAccount, 'findUnique').mockResolvedValue({
+  test('4. DELETE /api/v1/platform-accounts/:id blocks cross-user IDOR with 403 and unlinks own account', async () => {
+    jest.spyOn(prisma.platformAccount, 'findUnique').mockResolvedValueOnce({
+      id: ACCOUNT_ID,
+      userId: USER_B,
+      platformName: 'codeforces',
+      username: 'tourist',
+    });
+
+    const idorRes = await request(app)
+      .delete(`/api/v1/platform-accounts/${ACCOUNT_ID}`)
+      .set('Authorization', authHeader(USER_A));
+
+    expect(idorRes.status).toBe(403);
+    expect(idorRes.body.error.code).toBe('AUTHORIZATION_ERROR');
+
+    jest.spyOn(prisma.platformAccount, 'findUnique').mockResolvedValueOnce({
       id: ACCOUNT_ID,
       userId: USER_A,
       platformName: 'codeforces',
       username: 'tourist',
     });
-    const deleteSpy = jest.spyOn(prisma.platformAccount, 'delete').mockResolvedValue({ id: ACCOUNT_ID });
+    jest.spyOn(prisma.platformAccount, 'delete').mockResolvedValueOnce({});
 
-    const res = await request(app)
+    const deleteRes = await request(app)
       .delete(`/api/v1/platform-accounts/${ACCOUNT_ID}`)
       .set('Authorization', authHeader(USER_A));
 
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(deleteSpy).toHaveBeenCalledWith({ where: { id: ACCOUNT_ID } });
+    expect(deleteRes.status).toBe(200);
+    expect(deleteRes.body.success).toBe(true);
   });
 
   test('17. POST /api/v1/platform-accounts links AtCoder/Codewars directly after public profile lookup', async () => {

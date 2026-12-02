@@ -38,7 +38,10 @@ function createRateLimiter(options = {}) {
   });
 }
 
+const defaultAuthMax = process.env.NODE_ENV === 'development' ? 100 : 20;
+
 const authLimiter = createRateLimiter({
+<<<<<<< Updated upstream
   windowMs: Number(process.env.AUTH_RATE_LIMIT_WINDOW_MS) || 60 * 1000,
   max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 5,
   skipSuccessfulRequests: true,
@@ -47,6 +50,10 @@ const authLimiter = createRateLimiter({
 const refreshLimiter = createRateLimiter({
   windowMs: Number(process.env.REFRESH_RATE_LIMIT_WINDOW_MS) || 60 * 1000,
   max: Number(process.env.REFRESH_RATE_LIMIT_MAX) || 30,
+=======
+  windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
+  max: Number(process.env.AUTH_RATE_LIMIT_MAX) || defaultAuthMax,
+>>>>>>> Stashed changes
   skipSuccessfulRequests: true,
 });
 

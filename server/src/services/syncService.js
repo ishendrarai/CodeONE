@@ -65,21 +65,23 @@ function formatSyncLog(log) {
   };
 }
 
-async function persistSyncData(account, profile, submissions, ratingHistory) {
+async function runPersistTransaction(tx, account, profile, submissions, ratingHistory) {
   let recordsFetched = 0;
 
   if (Array.isArray(submissions) && submissions.length > 0) {
     const problemIdCache = new Map();
+    const tagIdCache = new Map();
+    const linkedProblemTags = new Set();
 
     for (const sub of submissions) {
       let problemRecordId = null;
-      if (sub.problem && prisma.problem?.upsert) {
+      if (sub.problem && tx.problem?.upsert) {
         const cacheKey = `${account.platformName}:${sub.problem.problemId}`;
         if (problemIdCache.has(cacheKey)) {
           problemRecordId = problemIdCache.get(cacheKey);
         } else {
           const safeTitle = String(sub.problem.title || sub.problem.problemId).slice(0, 255);
-          const upsertedProblem = await prisma.problem.upsert({
+          const upsertedProblem = await tx.problem.upsert({
             where: {
               platform_problemId: {
                 platform: account.platformName,
@@ -107,12 +109,56 @@ async function persistSyncData(account, profile, submissions, ratingHistory) {
             problemIdCache.set(cacheKey, problemRecordId);
           }
         }
+
+        if (
+          problemRecordId &&
+          !linkedProblemTags.has(problemRecordId) &&
+          Array.isArray(sub.problem.tags) &&
+          sub.problem.tags.length > 0 &&
+          tx.tag?.upsert &&
+          tx.problemTag?.createMany
+        ) {
+          const normalizedTags = [
+            ...new Set(
+              sub.problem.tags
+                .filter((t) => typeof t === 'string')
+                .map((t) => t.trim().toLowerCase().slice(0, 50))
+                .filter(Boolean)
+            ),
+          ];
+
+          const tagIds = [];
+          for (const tagName of normalizedTags) {
+            if (tagIdCache.has(tagName)) {
+              tagIds.push(tagIdCache.get(tagName));
+            } else {
+              const upsertedTag = await tx.tag.upsert({
+                where: { name: tagName },
+                update: {},
+                create: { name: tagName },
+                select: { id: true },
+              });
+              if (upsertedTag?.id) {
+                tagIdCache.set(tagName, upsertedTag.id);
+                tagIds.push(upsertedTag.id);
+              }
+            }
+          }
+
+          if (tagIds.length > 0) {
+            await tx.problemTag.createMany({
+              data: tagIds.map((tagId) => ({ problemId: problemRecordId, tagId })),
+              skipDuplicates: true,
+            });
+          }
+          linkedProblemTags.add(problemRecordId);
+        }
       }
 
-      if (prisma.submission?.upsert) {
+      if (tx.submission?.upsert) {
         const safeLanguage =
           typeof sub.language === 'string' && sub.language.trim() ? sub.language.slice(0, 50) : null;
-        await prisma.submission.upsert({
+        await tx.submission.upsert({
           where: {
             platformAccountId_externalId: {
               platformAccountId: account.id,
@@ -137,10 +183,10 @@ async function persistSyncData(account, profile, submissions, ratingHistory) {
     }
   }
 
-  if (Array.isArray(ratingHistory) && ratingHistory.length > 0 && prisma.ratingHistory?.createMany) {
+  if (Array.isArray(ratingHistory) && ratingHistory.length > 0 && tx.ratingHistory?.createMany) {
     let existingTimestamps = new Set();
-    if (prisma.ratingHistory.findMany) {
-      const existing = await prisma.ratingHistory.findMany({
+    if (tx.ratingHistory.findMany) {
+      const existing = await tx.ratingHistory.findMany({
         where: { platformAccountId: account.id },
         select: { recordedAt: true },
       });
@@ -157,7 +203,7 @@ async function persistSyncData(account, profile, submissions, ratingHistory) {
     });
 
     if (newRatings.length > 0) {
-      await prisma.ratingHistory.createMany({
+      await tx.ratingHistory.createMany({
         data: newRatings.map((item) => ({
           platformAccountId: account.id,
           oldRating: item.oldRating,
@@ -170,8 +216,8 @@ async function persistSyncData(account, profile, submissions, ratingHistory) {
     }
   }
 
-  if (prisma.platformAccount?.update) {
-    await prisma.platformAccount.update({
+  if (tx.platformAccount?.update) {
+    await tx.platformAccount.update({
       where: { id: account.id },
       data: {
         lastSynced: new Date(),
@@ -182,6 +228,16 @@ async function persistSyncData(account, profile, submissions, ratingHistory) {
   }
 
   return recordsFetched;
+}
+
+async function persistSyncData(account, profile, submissions, ratingHistory) {
+  if (typeof prisma.$transaction === 'function') {
+    return prisma.$transaction(
+      (tx) => runPersistTransaction(tx, account, profile, submissions, ratingHistory),
+      { timeout: 30000 }
+    );
+  }
+  return runPersistTransaction(prisma, account, profile, submissions, ratingHistory);
 }
 
 async function executeSyncJob(syncLogId, account) {
@@ -270,14 +326,6 @@ async function triggerAccountSync(userId, platformAccountId, options = {}) {
       'You do not have permission to sync this platform account.',
       403,
       ERROR_CODES.AUTHORIZATION_ERROR
-    );
-  }
-
-  if (account.verificationStatus !== 'verified') {
-    throw createServiceError(
-      'Platform account must be verified before syncing.',
-      400,
-      ERROR_CODES.VALIDATION_ERROR
     );
   }
 
@@ -371,7 +419,6 @@ async function triggerAllAccountsSync(userId) {
   const accounts = await prisma.platformAccount.findMany({
     where: {
       userId,
-      verificationStatus: 'verified',
       isActive: true,
     },
     select: { id: true },
@@ -486,9 +533,9 @@ async function processSyncLog(syncLogId) {
   }
 
   try {
-    if (log.platformAccount.verificationStatus !== 'verified' || !log.platformAccount.isActive) {
+    if (!log.platformAccount.isActive) {
       throw createServiceError(
-        'Platform account is no longer active and verified.',
+        'Platform account is no longer active.',
         409,
         ERROR_CODES.CONFLICT
       );

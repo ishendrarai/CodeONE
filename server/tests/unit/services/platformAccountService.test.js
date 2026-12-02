@@ -1,11 +1,10 @@
 jest.mock('../../../src/config/database', () => ({
   platformAccount: {
-    create: jest.fn(),
     findMany: jest.fn(),
     findFirst: jest.fn(),
-    update: jest.fn(),
-    updateMany: jest.fn(),
-    deleteMany: jest.fn(),
+    findUnique: jest.fn(),
+    create: jest.fn(),
+    delete: jest.fn(),
   },
 }));
 
@@ -17,20 +16,23 @@ jest.mock('../../../src/services/auditService', () => ({
   logSecurityEvent: jest.fn(),
 }));
 
-const crypto = require('crypto');
 const prisma = require('../../../src/config/database');
 const { getPlatformAdapter } = require('../../../src/integrations/adapters/registry');
 const platformAccountService = require('../../../src/services/platformAccountService');
 
 describe('platformAccountService', () => {
+  const userId = '11111111-1111-4111-8111-111111111111';
+  const accountId = '22222222-2222-4222-8222-222222222222';
+
   beforeEach(() => {
     jest.clearAllMocks();
     getPlatformAdapter.mockReturnValue({
-      capabilities: () => ({ profile: true, ownershipChallenge: true }),
-      verifyOwnership: jest.fn(),
+      capabilities: () => ({ profile: true }),
+      normalizeHandle: (handle) => handle.trim(),
     });
   });
 
+<<<<<<< Updated upstream
   it('creates a short-lived challenge and persists only its hash', async () => {
     prisma.platformAccount.create.mockImplementation(async ({ data }) => ({
       id: 'account-id',
@@ -179,38 +181,73 @@ describe('platformAccountService', () => {
   });
 
   it('hides accounts owned by a different user', async () => {
+=======
+  it('links a handle directly as verified without generating challenge codes', async () => {
+>>>>>>> Stashed changes
     prisma.platformAccount.findFirst.mockResolvedValue(null);
+    prisma.platformAccount.create.mockResolvedValue({
+      id: accountId,
+      userId,
+      platformName: 'codeforces',
+      username: 'tourist',
+      verificationStatus: 'verified',
+      verifiedAt: new Date(),
+      isActive: true,
+    });
+
+    const result = await platformAccountService.linkAccount(userId, 'codeforces', ' tourist ');
+
+    expect(prisma.platformAccount.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId,
+          platformName: 'codeforces',
+          username: 'tourist',
+          verificationStatus: 'verified',
+          verificationTokenHash: null,
+          verificationExpiresAt: null,
+        }),
+      })
+    );
+    expect(result.verificationStatus).toBe('verified');
+    expect(result.verificationCode).toBeUndefined();
+  });
+
+  it('rejects linking a handle already linked by another user with 409 CONFLICT', async () => {
+    prisma.platformAccount.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'other-account' });
 
     await expect(
-      platformAccountService.verifyAccountOwnership('user-a', 'account-b', 'code')
-    ).rejects.toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
-    expect(prisma.platformAccount.findFirst).toHaveBeenCalledWith({
-      where: { id: 'account-b', userId: 'user-a' },
+      platformAccountService.linkAccount(userId, 'codeforces', 'tourist')
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'CONFLICT',
     });
   });
 
-  it('issues a replacement challenge when verification is requested without a code', async () => {
-    prisma.platformAccount.findFirst.mockResolvedValue({
-      id: 'account-id',
-      userId: 'user-id',
-      verificationStatus: 'pending',
-    });
-    prisma.platformAccount.update.mockImplementation(async ({ data }) => ({
-      id: 'account-id',
+  it('blocks unlinking an account owned by a different user with 403', async () => {
+    prisma.platformAccount.findUnique.mockResolvedValue({
+      id: accountId,
+      userId: 'other-user-id',
       platformName: 'codeforces',
       username: 'tourist',
-      verificationStatus: data.verificationStatus,
-      isActive: true,
-      syncFrequency: 3600,
-      createdAt: new Date(),
-    }));
+    });
 
+<<<<<<< Updated upstream
     const result = await platformAccountService.verifyAccountOwnership('user-id', 'account-id');
     const saved = prisma.platformAccount.update.mock.calls[0][0].data;
 
     expect(result.verificationCode).toMatch(/^[a-f0-9]{24}$/);
     expect(saved.verificationTokenHash).not.toBe(result.verificationCode);
     expect(result.verificationStatus).toBe('pending');
+=======
+    await expect(platformAccountService.unlinkAccount(userId, accountId)).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'AUTHORIZATION_ERROR',
+    });
+    expect(prisma.platformAccount.delete).not.toHaveBeenCalled();
+>>>>>>> Stashed changes
   });
 
   it('links and immediately verifies non-challenge platforms via public profile lookup', async () => {

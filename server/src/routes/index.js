@@ -7,6 +7,7 @@
 
 const express = require('express');
 const router = express.Router();
+const prisma = require('../config/database');
 
 const authRoutes = require('./authRoutes');
 const adminRoutes = require('./adminRoutes');
@@ -35,12 +36,23 @@ router.use('/notifications', notificationRoutes);
 router.use('/sync', syncRoutes);
 
 // Health check endpoint
-router.get('/health', (req, res) => {
-  res.status(200).json({
-    status: 'healthy',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-  });
+router.get('/health', async (req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    return res.status(200).json({
+      status: 'healthy',
+      database: 'up',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+    });
+  } catch {
+    return res.status(503).json({
+      status: 'unhealthy',
+      database: 'down',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+    });
+  }
 });
 
 module.exports = router;

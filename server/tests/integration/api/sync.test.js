@@ -86,14 +86,14 @@ describe('P2 Background Synchronization APIs (/api/v1/sync)', () => {
     expect(res.body.error.code).toBe('AUTHORIZATION_ERROR');
   });
 
-  test('5. Unverified platform account cannot be synced (400 VALIDATION_ERROR)', async () => {
+  test('5. Inactive platform account cannot be synced (400 VALIDATION_ERROR)', async () => {
     jest.spyOn(prisma.platformAccount, 'findUnique').mockResolvedValue({
       id: ACCOUNT_ID,
       userId: USER_A,
       platformName: 'codeforces',
       username: 'tourist',
-      verificationStatus: 'pending',
-      isActive: true,
+      verificationStatus: 'verified',
+      isActive: false,
     });
 
     const res = await request(app)

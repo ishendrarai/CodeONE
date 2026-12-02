@@ -1,5 +1,9 @@
-import { Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import AuthCard from './AuthCard';
+import BrandLogo from './BrandLogo';
+import LoadingSpinner from './LoadingSpinner';
+import ProgressBar from './ProgressBar';
+import { secondaryButtonClasses } from './SecondaryButton';
 
 export default function AuthStatus({ title, description, canCancel = false }: {
   title: string;
@@ -7,23 +11,21 @@ export default function AuthStatus({ title, description, canCancel = false }: {
   canCancel?: boolean;
 }) {
   return (
-    <main className="grid min-h-screen place-items-center bg-app-bg px-4 py-10">
-      <div className="w-full max-w-md space-y-6 text-center">
-        <Link to="/" className="text-xl font-bold tracking-tight text-accent">CodeONE</Link>
-        <section className="space-y-5 rounded-xl border border-app-border bg-app-card p-6 shadow-card sm:p-8">
-          <div role="status" className="space-y-3">
-            <Loader2 aria-hidden className="mx-auto h-8 w-8 animate-spin text-accent motion-reduce:animate-none" />
-            <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-            {description && <p className="text-sm text-ink-secondary">{description}</p>}
-          </div>
-          <div aria-hidden className="auth-progress h-2 overflow-hidden rounded-full bg-accent-subtle" />
-          {canCancel && (
-            <Link to="/login" className="block rounded-md border border-app-border bg-app-bg p-2 text-sm font-medium hover:bg-app-hover">
-              Cancel
-            </Link>
-          )}
-        </section>
-      </div>
+    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-[#EFF8FF] px-4 py-10">
+      <BrandLogo size="lg" />
+      <AuthCard className="space-y-5 text-center">
+        <LoadingSpinner />
+        <div role="status" aria-live="polite" className="space-y-1.5">
+          <h1 className="text-[20px] font-bold tracking-tight text-[#172333]">{title}</h1>
+          {description && <p className="text-sm text-[#586575]">{description}</p>}
+        </div>
+        <ProgressBar indeterminate label={title} />
+        {canCancel && (
+          <Link to="/login" className={secondaryButtonClasses}>
+            Cancel
+          </Link>
+        )}
+      </AuthCard>
     </main>
   );
 }

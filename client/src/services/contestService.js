@@ -8,12 +8,16 @@
 import api from './api';
 
 export async function fetchContests(params = {}) {
+<<<<<<< Updated upstream
   const { data } = await api.get('/contests/upcoming', { params });
   return data.data;
 }
 
 export async function setContestReminder(contestId, enabled) {
   const { data } = await api.post(`/contests/${contestId}/reminder`, { enabled });
+=======
+  const { data } = await api.get('/contests', { params, timeout: 20000 });
+>>>>>>> Stashed changes
   return data.data;
 }
 

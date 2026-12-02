@@ -1,24 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import {
   Code2,
   Flame,
-  Calendar,
   Trophy,
   RefreshCw,
-  Target,
-  ExternalLink,
-  Clock,
   ArrowRight,
   CheckCircle,
-  AlertCircle,
   Zap,
 } from 'lucide-react';
 import Card from '../components/ui/Card';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
-import ProgressRing from '../components/ui/ProgressRing';
 import Heatmap from '../components/charts/Heatmap';
 import RatingChart from '../components/charts/RatingChart';
 import DifficultyChart from '../components/charts/DifficultyChart';
@@ -26,8 +19,9 @@ import TopicBars from '../components/charts/TopicBars';
 import { useAuth } from '../context/AuthContext';
 import { useCountdown } from '../hooks/useCountdown';
 import { useCountUp } from '../hooks/useCountUp';
-import { fetchDashboardSummary } from '../data/mockService';
-import { DEMO_USER } from '../data/mockUser';
+import { useDashboard } from '../hooks/useAnalytics';
+import { usePlatformAccounts } from '../hooks/useProfile';
+import { usePlatformSync } from '../hooks/usePlatformSync';
 import { formatTimeAgo, getVerdictBadgeClass } from '../lib/format';
 
 function ContestCountdown({ targetTime }) {
@@ -44,31 +38,26 @@ function ContestCountdown({ targetTime }) {
 
 export default function Dashboard() {
   const { user } = useAuth();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [syncingPlatform, setSyncingPlatform] = useState(null);
+  const dashboardQuery = useDashboard();
+  const accountsQuery = usePlatformAccounts(user?.id);
 
-  useEffect(() => {
-    fetchDashboardSummary().then((res) => {
-      setData(res);
-      setLoading(false);
-    });
-  }, []);
+  const data = dashboardQuery.data;
+  const accounts = accountsQuery.data || [];
+  const cfAccount = accounts.find((a) => a.platformName === 'codeforces');
+  const sync = usePlatformSync(cfAccount?.id);
 
   const nextContestTime = data?.upcomingContests?.[0]?.startTime;
 
-  const solvedCount = useCountUp(data?.stats?.totalSolved || 979, 700);
-  const streakDays = useCountUp(data?.stats?.currentStreak || 19, 700);
-  const cfRating = useCountUp(1782, 700);
+  const solvedCount = useCountUp(data?.totalSolved || 0, 700);
+  const streakDays = useCountUp(data?.currentStreak || 0, 700);
+  const cfRating = useCountUp(cfAccount?.rating || 0, 700);
 
-  const handleSyncPlatform = (platformId) => {
-    setSyncingPlatform(platformId);
-    setTimeout(() => {
-      setSyncingPlatform(null);
-    }, 1000);
+  const handleSyncPlatform = () => {
+    if (!cfAccount?.id) return;
+    sync.start.mutate();
   };
 
-  if (loading) {
+  if (dashboardQuery.isPending) {
     return (
       <div className="space-y-6">
         <div className="h-8 w-48 bg-app-hover rounded animate-pulse" />
@@ -83,36 +72,39 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-8">
-      {/* ─── Top Header & Greeting ─── */}
+      {/* Top Header & Greeting */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="max-w-full break-words text-xl font-bold tracking-tight text-ink">
-              Welcome back{user?.name ? `, ${user.name}` : ''} 👋
+              Welcome back{user?.name ? `, ${user.name}` : ''}
             </h1>
-            <Badge variant="accent" size="xs">
-              Sample data
-            </Badge>
           </div>
           <p className="text-xs text-ink-secondary mt-0.5">
-            Preview of practice activity, contests, and progress.
+            Live practice activity, contests, and synced platform progress.
           </p>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Link to="/coach">
-            <Button variant="secondary" size="sm" leftIcon={<Zap size={13} className="text-accent" />}>
-              Ask AI Coach
+        <div className="flex items-center gap-2">
+          <Link to="/onboarding">
+            <Button size="sm" variant="secondary">
+              {accounts.length > 0 ? 'Manage Handles' : 'Connect Codeforces'}
             </Button>
           </Link>
-          <Link to="/goals">
-            <Button variant="primary" size="sm" leftIcon={<Target size={13} />}>
-              Set Target
+          {cfAccount && (
+            <Button
+              size="sm"
+              onClick={handleSyncPlatform}
+              loading={sync.start.isPending || sync.isSyncing}
+              leftIcon={<RefreshCw size={12} />}
+            >
+              Sync Codeforces
             </Button>
-          </Link>
+          )}
         </div>
       </div>
 
+<<<<<<< Updated upstream
       {/* ─── "Today" Focus Banner ─── */}
       <Card className="p-5 bg-gradient-to-r from-app-card to-accent-subtle/40 border-app-border">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
@@ -329,35 +321,132 @@ export default function Dashboard() {
             <h2 className="text-sm font-semibold text-ink">Connected Platforms</h2>
             <Link to="/onboarding" className="text-xs text-accent hover:underline">
               Manage
+=======
+      {/* KPI Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="p-5 bg-white">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-mono uppercase tracking-wider text-ink-muted">Total Solved</span>
+            <Code2 size={16} className="text-accent" />
+          </div>
+          <div className="mt-2 font-mono text-3xl font-bold text-ink">{solvedCount}</div>
+          <div className="mt-1 text-xs text-ink-secondary">
+            {data?.totalSubmissions || 0} total submissions
+          </div>
+        </Card>
+
+        <Card className="p-5 bg-white">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-mono uppercase tracking-wider text-ink-muted">Current Streak</span>
+            <Flame size={16} className="text-amber-500" />
+          </div>
+          <div className="mt-2 font-mono text-3xl font-bold text-ink">{streakDays}d</div>
+          <div className="mt-1 text-xs text-ink-secondary">
+            Longest: {data?.longestStreak || 0} days
+          </div>
+        </Card>
+
+        <Card className="p-5 bg-white">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-mono uppercase tracking-wider text-ink-muted">Codeforces Rating</span>
+            <Trophy size={16} className="text-accent" />
+          </div>
+          <div className="mt-2 font-mono text-3xl font-bold text-ink">
+            {cfAccount?.rating ? cfRating : '—'}
+          </div>
+          <div className="mt-1 text-xs text-ink-secondary">
+            {cfAccount ? `@${cfAccount.username} (${cfAccount.rank || 'unrated'})` : 'No handle linked'}
+          </div>
+        </Card>
+
+        <Card className="p-5 bg-white">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-mono uppercase tracking-wider text-ink-muted">Next Contest</span>
+            <Zap size={16} className="text-verdict-ac" />
+          </div>
+          <div className="mt-2 font-mono text-lg font-bold text-ink truncate">
+            {data?.upcomingContests?.[0]?.name || 'No upcoming contest'}
+          </div>
+          <div className="mt-1 text-xs text-ink-secondary">
+            {nextContestTime && countdown ? `${countdown.days}d ${countdown.hours}h ${countdown.minutes}m` : 'Check Contests tab'}
+          </div>
+        </Card>
+      </div>
+
+      {/* Heatmap & Rating Chart */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="p-5 bg-white lg:col-span-2 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-ink">Yearly Activity Heatmap</h2>
+            <span className="text-xs font-mono text-ink-muted">
+              {data?.acceptedSubmissions || 0} accepted
+            </span>
+          </div>
+          <Heatmap data={data?.heatmap || []} />
+        </Card>
+
+        <Card className="p-5 bg-white space-y-4">
+          <h2 className="text-sm font-semibold text-ink">Difficulty Breakdown</h2>
+          <DifficultyChart data={data?.difficultyBreakdown || { easy: 0, medium: 0, hard: 0 }} />
+        </Card>
+      </div>
+
+      {/* Rating & Topics */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card className="p-5 bg-white space-y-4">
+          <h2 className="text-sm font-semibold text-ink">Rating Trajectory</h2>
+          {data?.ratingHistory?.length > 0 ? (
+            <RatingChart data={data.ratingHistory} />
+          ) : (
+            <p className="text-xs text-ink-secondary py-8 text-center">
+              Sync a rated Codeforces handle to display your rating history.
+            </p>
+          )}
+        </Card>
+
+        <Card className="p-5 bg-white space-y-4">
+          <h2 className="text-sm font-semibold text-ink">Top Problem Topics</h2>
+          {data?.topicMastery?.length > 0 ? (
+            <TopicBars
+              topics={data.topicMastery.map((t) => ({
+                topic: t.topic,
+                solvedCount: t.solved,
+                totalAttempts: t.attempts,
+                accuracy: t.accuracy,
+                isWeak: t.attempts >= 3 && t.accuracy < 50,
+                isStrong: t.attempts >= 3 && t.accuracy >= 75,
+              }))}
+            />
+          ) : (
+            <p className="text-xs text-ink-secondary py-8 text-center">
+              Topic mastery will appear here once submissions are synced.
+            </p>
+          )}
+        </Card>
+      </div>
+
+      {/* Recent Submissions & Connected Platforms */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="p-5 bg-white lg:col-span-2 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-ink">Recent Submissions</h2>
+            <Link to="/problems" className="text-xs text-accent hover:underline inline-flex items-center gap-1">
+              <span>View catalogue</span>
+              <ArrowRight size={12} />
+>>>>>>> Stashed changes
             </Link>
           </div>
-
-          <div className="space-y-3">
-            {DEMO_USER.platforms.map((p) => {
-              const isSyncing = syncingPlatform === p.id;
-              return (
-                <div
-                  key={p.id}
-                  className="p-3 rounded-xl border border-app-border bg-app-bg flex items-center justify-between"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: p.color }} />
-                      <span className="text-xs font-bold text-ink">{p.name}</span>
-                      {p.connected && (
-                        <span className="text-[10px] font-mono text-verdict-ac font-semibold">
-                          Verified
-                        </span>
-                      )}
+          {data?.recentSubmissions?.length > 0 ? (
+            <div className="divide-y divide-app-border">
+              {data.recentSubmissions.map((sub) => (
+                <div key={sub.id} className="py-2.5 flex items-center justify-between gap-4 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-medium text-ink truncate">{sub.problemTitle}</div>
+                    <div className="text-ink-muted font-mono">
+                      {sub.platform} • {sub.language || 'Unknown'} • {formatTimeAgo(sub.submittedAt)}
                     </div>
-                    {p.connected ? (
-                      <p className="text-[11px] font-mono text-ink-secondary">
-                        @{p.handle} • Rating: {p.rating}
-                      </p>
-                    ) : (
-                      <p className="text-[10px] font-mono text-ink-muted">{p.statusNote}</p>
-                    )}
                   </div>
+<<<<<<< Updated upstream
 
                   {p.connected && (
                     <Button
@@ -371,10 +460,41 @@ export default function Dashboard() {
                       <RefreshCw size={10} aria-hidden className={isSyncing ? 'animate-spin text-accent' : ''} />
                     </Button>
                   )}
+=======
+                  <Badge className={getVerdictBadgeClass(sub.verdict)}>{sub.verdict}</Badge>
+>>>>>>> Stashed changes
                 </div>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-ink-secondary py-6 text-center">
+              No submissions synced yet. Connect and sync your Codeforces handle to load live submissions.
+            </p>
+          )}
+        </Card>
+
+        <Card className="p-5 bg-white space-y-4">
+          <h2 className="text-sm font-semibold text-ink">Connected Accounts</h2>
+          {accounts.length > 0 ? (
+            <div className="space-y-3">
+              {accounts.map((acc) => (
+                <div key={acc.id} className="flex items-center justify-between p-3 rounded-lg border border-app-border">
+                  <div>
+                    <div className="text-xs font-semibold capitalize text-ink">{acc.platformName}</div>
+                    <div className="text-xs font-mono text-ink-secondary">@{acc.username}</div>
+                  </div>
+                  <Badge variant="success" size="xs">
+                    <CheckCircle size={10} />
+                    <span>{acc.lastSynced ? 'Synced' : 'Linked'}</span>
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-ink-secondary py-6 text-center">
+              No platform accounts linked yet.
+            </p>
+          )}
         </Card>
       </div>
     </div>

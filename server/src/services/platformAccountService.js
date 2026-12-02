@@ -1,22 +1,22 @@
 /**
  * src/services/platformAccountService.js
  * Layer: Services / Domain Logic
- * Responsibility: Manages linking, zero-credential handle ownership verification,
- *                 and unlinking of competitive programming platform accounts.
- * Security: Enforces user_id ownership (IDOR protection), PostgreSQL-backed one-time challenges,
- *           expiration, reuse prevention, canonical handle persistence, and zero external credential storage.
+ * Responsibility: Manages linking and unlinking of competitive programming platform accounts.
+ * Security: Enforces user_id ownership (IDOR protection) and duplicate-handle conflict checks.
  * Interaction: Invoked by platformAccountController; calls platform adapters via registry.
  */
 
-const crypto = require('crypto');
 const prisma = require('../config/database');
 const adapterRegistry = require('./../integrations/adapters/registry');
 const { logSecurityEvent } = require('./auditService');
 const { ERROR_CODES } = require('../utils/constants');
 
+<<<<<<< Updated upstream
 const CHALLENGE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const ACCEPTED_VERDICTS = ['accepted', 'ACCEPTED', 'ok', 'OK', 'ac', 'AC'];
 
+=======
+>>>>>>> Stashed changes
 const SAFE_ACCOUNT_SELECT = {
   id: true,
   userId: true,
@@ -29,12 +29,6 @@ const SAFE_ACCOUNT_SELECT = {
   lastSynced: true,
   isActive: true,
   syncFrequency: true,
-};
-
-const ACCOUNT_WITH_CHALLENGE_SELECT = {
-  ...SAFE_ACCOUNT_SELECT,
-  verificationTokenHash: true,
-  verificationExpiresAt: true,
 };
 
 function createServiceError(message, statusCode, code, details) {
@@ -51,6 +45,7 @@ function toSafeAccount(record) {
   return safeAccount;
 }
 
+<<<<<<< Updated upstream
 function hashChallengeCode(challengeCode) {
   return crypto.createHash('sha256').update(challengeCode.trim()).digest('hex');
 }
@@ -67,46 +62,26 @@ function codesMatch(expectedHash, providedCode) {
     typeof providedCode !== 'string'
   ) {
     return false;
+=======
+function normalizePlatformHandle(adapter, platformName, username) {
+  if (typeof adapter.normalizeHandle === 'function') {
+    return adapter.normalizeHandle(username);
+>>>>>>> Stashed changes
   }
-  const expected = Buffer.from(expectedHash, 'hex');
-  const provided = Buffer.from(hashChallengeCode(providedCode), 'hex');
-  return crypto.timingSafeEqual(expected, provided);
-}
-
-function buildVerificationInstructions(platformName, handle, challengeCode, expiresAt) {
-  const fieldHint =
-    platformName === 'codeforces'
-      ? 'First Name, Last Name, or Organization field in your Codeforces Profile Settings'
-      : `public profile bio/name on ${platformName}`;
-
-  return {
-    challengeCode,
-    expiresAt: expiresAt.toISOString(),
-    instructions: `Place '${challengeCode}' in your ${fieldHint} for handle '${handle}', then confirm verification within 15 minutes. Never share passwords or cookies.`,
-  };
-}
-
-function normalizePlatformHandle(adapter, platformName, rawHandle) {
-  const trimmed =
-    typeof adapter.normalizeHandle === 'function' ? adapter.normalizeHandle(rawHandle) : rawHandle.trim();
-  if (platformName === 'codeforces') {
-    if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(trimmed)) {
-      throw createServiceError(
-        'Invalid Codeforces handle format. Handles must be 3-24 characters (letters, numbers, _, -, .).',
-        400,
-        ERROR_CODES.VALIDATION_ERROR
-      );
-    }
-    return trimmed.toLowerCase();
+  const normalized = typeof username === 'string' ? username.trim() : '';
+  if (!normalized) {
+    throw createServiceError(
+      `Invalid handle provided for ${platformName}.`,
+      400,
+      ERROR_CODES.VALIDATION_ERROR
+    );
   }
-  return trimmed;
+  return normalized;
 }
 
 function mapUniqueConstraintError(err, platformName, username) {
   if (err && err.code === 'P2002') {
-    const target = Array.isArray(err.meta?.target)
-      ? err.meta.target.join(',')
-      : String(err.meta?.target || '');
+    const target = Array.isArray(err.meta?.target) ? err.meta.target.join(',') : String(err.meta?.target || '');
     if (target.includes('user_id') && target.includes('platform_name')) {
       return createServiceError(
         `You already have a ${platformName} account linked.`,
@@ -115,7 +90,7 @@ function mapUniqueConstraintError(err, platformName, username) {
       );
     }
     return createServiceError(
-      `The ${platformName} handle '${username}' is already linked or verified by another CodeONE account.`,
+      `The ${platformName} handle '${username}' is already linked to another CodeONE account.`,
       409,
       ERROR_CODES.CONFLICT
     );
@@ -175,7 +150,7 @@ async function linkAccount(userId, platform, username) {
   const capabilities = adapter.capabilities();
   if (!capabilities.profile) {
     throw createServiceError(
-      'This platform does not support account verification.',
+      'This platform does not support account linking.',
       400,
       ERROR_CODES.VALIDATION_ERROR
     );
@@ -185,7 +160,7 @@ async function linkAccount(userId, platform, username) {
   // Prevent linking a second account for the same platform by the same user
   const existingForUser = await prisma.platformAccount.findFirst({
     where: { userId, platformName },
-    select: { id: true, username: true, verificationStatus: true },
+    select: { id: true, username: true },
   });
 
   if (existingForUser) {
@@ -196,12 +171,11 @@ async function linkAccount(userId, platform, username) {
     );
   }
 
-  // Prevent linking a handle already verified by another user (aligned with idx_platform_verified_handle_unique)
+  // Prevent linking a handle already linked by another user
   const existingOtherUser = await prisma.platformAccount.findFirst({
     where: {
       platformName,
       username: { equals: normalizedHandle, mode: 'insensitive' },
-      verificationStatus: 'verified',
       NOT: { userId },
     },
     select: { id: true },
@@ -215,6 +189,7 @@ async function linkAccount(userId, platform, username) {
     );
   }
 
+<<<<<<< Updated upstream
   // Platforms without bio/profile challenge tokens (e.g., AtCoder, Codewars) verify public handle existence
   if (!capabilities.ownershipChallenge) {
     const profileSnapshot = await adapter.fetchProfile(normalizedHandle);
@@ -269,6 +244,8 @@ async function linkAccount(userId, platform, username) {
   const challengeCode = generateChallengeCode();
   const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS);
 
+=======
+>>>>>>> Stashed changes
   let createdAccount;
   try {
     createdAccount = await prisma.platformAccount.create({
@@ -276,9 +253,10 @@ async function linkAccount(userId, platform, username) {
         userId,
         platformName,
         username: normalizedHandle,
-        verificationStatus: 'unverified',
-        verificationTokenHash: hashChallengeCode(challengeCode),
-        verificationExpiresAt: expiresAt,
+        verificationStatus: 'verified',
+        verifiedAt: new Date(),
+        verificationTokenHash: null,
+        verificationExpiresAt: null,
       },
       select: SAFE_ACCOUNT_SELECT,
     });
@@ -287,17 +265,11 @@ async function linkAccount(userId, platform, username) {
   }
 
   const account = toSafeAccount(createdAccount);
-  const verification = buildVerificationInstructions(
-    platformName,
-    normalizedHandle,
-    challengeCode,
-    expiresAt
-  );
 
   await logSecurityEvent({
     actorUserId: userId,
     actorRole: 'user',
-    action: 'PLATFORM_ACCOUNT_LINK_INITIATED',
+    action: 'PLATFORM_ACCOUNT_LINKED',
     resourceType: 'platform_account',
     resourceId: account.id,
     status: 'success',
@@ -306,289 +278,7 @@ async function linkAccount(userId, platform, username) {
 
   return {
     ...account,
-    verificationCode: challengeCode,
-    verificationExpiresAt: expiresAt.toISOString(),
     account,
-    verification,
-  };
-}
-
-async function verifyAccountOwnership(userId, accountId, payload = {}) {
-  const options = typeof payload === 'string' ? { verificationCode: payload } : payload || {};
-
-  let accountRecord = await prisma.platformAccount.findFirst({
-    where: { id: accountId, userId },
-  });
-  if (!accountRecord && typeof prisma.platformAccount.findUnique === 'function') {
-    const existing = await prisma.platformAccount.findUnique({
-      where: { id: accountId },
-      select: ACCOUNT_WITH_CHALLENGE_SELECT,
-    });
-    if (existing && existing.userId !== userId) {
-      await logSecurityEvent({
-        actorUserId: userId,
-        actorRole: 'user',
-        action: 'PLATFORM_ACCOUNT_VERIFY_IDOR_BLOCKED',
-        resourceType: 'platform_account',
-        resourceId: accountId,
-        status: 'denied',
-      });
-      throw createServiceError(
-        'You do not have permission to access this platform account.',
-        403,
-        ERROR_CODES.AUTHORIZATION_ERROR
-      );
-    }
-    accountRecord = existing;
-  }
-
-  if (!accountRecord) {
-    throw createServiceError('Platform account not found.', 404, ERROR_CODES.NOT_FOUND);
-  }
-
-  if (accountRecord.verificationStatus === 'verified') {
-    throw createServiceError(
-      'Platform account is already verified.',
-      409,
-      ERROR_CODES.CONFLICT
-    );
-  }
-
-  // Explicit challenge initiation / regeneration transitions to 'pending' and persists in PostgreSQL
-  const shouldInitiate =
-    options.action === 'initiate' ||
-    options.regenerate === true ||
-    (!options.verificationCode && options.action !== 'verify');
-
-  if (shouldInitiate) {
-    const challengeCode = generateChallengeCode();
-    const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS);
-
-    const updatedPending = await prisma.platformAccount.update({
-      where: { id: accountId },
-      data: {
-        verificationStatus: 'pending',
-        verificationTokenHash: hashChallengeCode(challengeCode),
-        verificationExpiresAt: expiresAt,
-      },
-      select: SAFE_ACCOUNT_SELECT,
-    });
-
-    await logSecurityEvent({
-      actorUserId: userId,
-      actorRole: 'user',
-      action: 'PLATFORM_ACCOUNT_CHALLENGE_ISSUED',
-      resourceType: 'platform_account',
-      resourceId: accountId,
-      status: 'success',
-      metadata: {
-        platformName: accountRecord.platformName,
-        username: accountRecord.username,
-      },
-    });
-
-    const verification = buildVerificationInstructions(
-      accountRecord.platformName,
-      accountRecord.username,
-      challengeCode,
-      expiresAt
-    );
-
-    const safeAccount = toSafeAccount(updatedPending);
-    return {
-      ...safeAccount,
-      verificationCode: challengeCode,
-      verificationExpiresAt: expiresAt.toISOString(),
-      account: safeAccount,
-      verification,
-    };
-  }
-
-  if (accountRecord.verifiedAt && !accountRecord.verificationTokenHash) {
-    throw createServiceError(
-      'Verification code has already been used. Request a new verification code.',
-      409,
-      ERROR_CODES.CONFLICT
-    );
-  }
-
-  if (!accountRecord.verificationTokenHash || !accountRecord.verificationExpiresAt) {
-    throw createServiceError(
-      'No active verification challenge found. Request a new verification code.',
-      400,
-      ERROR_CODES.VALIDATION_ERROR
-    );
-  }
-
-  const expiresAtMs = new Date(accountRecord.verificationExpiresAt).getTime();
-  if (Number.isNaN(expiresAtMs) || Date.now() > expiresAtMs) {
-    await prisma.platformAccount.update({
-      where: { id: accountId },
-      data: {
-        verificationStatus: 'unverified',
-        verificationTokenHash: null,
-        verificationExpiresAt: null,
-      },
-    });
-    throw createServiceError(
-      'Verification code has expired. Please request a new verification code.',
-      409,
-      ERROR_CODES.CONFLICT
-    );
-  }
-
-  if (
-    options.verificationCode &&
-    !codesMatch(accountRecord.verificationTokenHash, options.verificationCode)
-  ) {
-    throw createServiceError(
-      'Incorrect verification code provided.',
-      400,
-      ERROR_CODES.VALIDATION_ERROR
-    );
-  }
-  if (!options.verificationCode) {
-    throw createServiceError(
-      'A verification code is required.',
-      400,
-      ERROR_CODES.VALIDATION_ERROR
-    );
-  }
-
-  const claim = await prisma.platformAccount.updateMany({
-    where: {
-      id: accountId,
-      userId,
-      verificationTokenHash: accountRecord.verificationTokenHash,
-      verificationExpiresAt: { gt: new Date() },
-    },
-    data: {
-      verificationStatus: 'pending',
-      verificationTokenHash: null,
-      verificationExpiresAt: null,
-    },
-  });
-  if (claim.count !== 1) {
-    throw createServiceError(
-      'Verification code is expired or has already been used.',
-      409,
-      ERROR_CODES.CONFLICT
-    );
-  }
-
-  const adapter = adapterRegistry.getPlatformAdapter(accountRecord.platformName);
-  let verificationOutcome;
-  try {
-    verificationOutcome = await adapter.verifyOwnership(
-      accountRecord.username,
-      options.verificationCode
-    );
-  } catch (err) {
-    await prisma.platformAccount.updateMany({
-      where: {
-        id: accountId,
-        userId,
-        verificationStatus: 'pending',
-        verificationTokenHash: null,
-      },
-      data: {
-        verificationStatus: accountRecord.verificationStatus,
-        verificationTokenHash: accountRecord.verificationTokenHash,
-        verificationExpiresAt: accountRecord.verificationExpiresAt,
-      },
-    });
-    throw err;
-  }
-  const isOwner =
-    typeof verificationOutcome === 'boolean'
-      ? verificationOutcome
-      : Boolean(verificationOutcome && verificationOutcome.verified);
-
-  if (!isOwner) {
-    await prisma.platformAccount.update({
-      where: { id: accountId },
-      data: { verificationStatus: 'failed' },
-    });
-    await logSecurityEvent({
-      actorUserId: userId,
-      actorRole: 'user',
-      action: 'PLATFORM_ACCOUNT_VERIFY_FAILED',
-      resourceType: 'platform_account',
-      resourceId: accountId,
-      status: 'failure',
-      metadata: {
-        platformName: accountRecord.platformName,
-        username: accountRecord.username,
-      },
-    });
-    throw createServiceError(
-      'Verification code was not found on your public profile.',
-      400,
-      ERROR_CODES.VALIDATION_ERROR
-    );
-  }
-
-  let profileSnapshot =
-    (verificationOutcome &&
-      typeof verificationOutcome === 'object' &&
-      verificationOutcome.profileSnapshot) || {
-      rating: null,
-      rank: null,
-    };
-  try {
-    const fetchedProfile = await adapter.fetchProfile(accountRecord.username);
-    if (fetchedProfile && typeof fetchedProfile === 'object') {
-      profileSnapshot = { ...profileSnapshot, ...fetchedProfile };
-    }
-  } catch {
-    // Non-fatal if profile snapshot fetch fails after ownership is verified
-  }
-
-  const canonicalUsername =
-    (typeof profileSnapshot.canonicalHandle === 'string' && profileSnapshot.canonicalHandle.trim()) ||
-    (verificationOutcome &&
-      typeof verificationOutcome === 'object' &&
-      typeof verificationOutcome.canonicalHandle === 'string' &&
-      verificationOutcome.canonicalHandle.trim()) ||
-    (typeof profileSnapshot.handle === 'string' && profileSnapshot.handle.trim()) ||
-    accountRecord.username;
-
-  let updatedAccount;
-  try {
-    updatedAccount = await prisma.platformAccount.update({
-      where: { id: accountId },
-      data: {
-        username: canonicalUsername,
-        verificationStatus: 'verified',
-        verificationTokenHash: null,
-        verificationExpiresAt: null,
-        verifiedAt: new Date(),
-        rating: profileSnapshot.rating ?? accountRecord.rating,
-        rank: profileSnapshot.rank ?? accountRecord.rank,
-      },
-      select: SAFE_ACCOUNT_SELECT,
-    });
-  } catch (err) {
-    throw mapUniqueConstraintError(err, accountRecord.platformName, canonicalUsername);
-  }
-
-  await logSecurityEvent({
-    actorUserId: userId,
-    actorRole: 'user',
-    action: 'PLATFORM_ACCOUNT_VERIFIED',
-    resourceType: 'platform_account',
-    resourceId: accountId,
-    status: 'success',
-    metadata: {
-      platformName: accountRecord.platformName,
-      username: canonicalUsername,
-    },
-  });
-
-  return {
-    ...toSafeAccount(updatedAccount),
-    account: toSafeAccount(updatedAccount),
-    verified: true,
   };
 }
 
@@ -638,7 +328,5 @@ async function unlinkAccount(userId, accountId) {
 module.exports = {
   getLinkedAccounts,
   linkAccount,
-  verifyAccountOwnership,
   unlinkAccount,
-  _CHALLENGE_TTL_MS: CHALLENGE_TTL_MS,
 };

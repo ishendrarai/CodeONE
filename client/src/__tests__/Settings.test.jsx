@@ -126,4 +126,16 @@ describe('account settings', () => {
     });
     expect(await screen.findByText('Privacy preferences saved.')).toBeVisible();
   });
+
+  it('auto-detects the browser timezone into the Account timezone field', async () => {
+    const { user } = showSettings();
+    const timezone = await screen.findByLabelText('Account timezone');
+    const detected = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+    await user.clear(timezone);
+    await user.click(screen.getByRole('button', { name: 'Auto-detect' }));
+
+    expect(timezone).toHaveValue(detected);
+    expect(screen.getByText(`Detected timezone: ${detected}`)).toBeVisible();
+  });
 });

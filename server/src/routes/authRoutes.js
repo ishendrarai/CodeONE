@@ -10,6 +10,7 @@ const router = express.Router();
 const authController = require('../controllers/authController');
 const { authLimiter, refreshLimiter } = require('../middleware/rateLimiter');
 const validate = require('../middleware/validationMiddleware');
+const Joi = require('joi');
 const { registerSchema, loginSchema } = require('../utils/validators');
 const configurePassport = require('../config/passport');
 const { createOAuthState, validateOAuthState } = require('../middleware/oauthState');
@@ -42,8 +43,34 @@ function requireOAuthConfiguration(provider) {
 router.post('/signup', authLimiter, validate(registerSchema), authController.signup);
 router.post('/register', authLimiter, validate(registerSchema), authController.register);
 router.post('/login', authLimiter, validate(loginSchema), authController.login);
+<<<<<<< Updated upstream
 router.post('/refresh', refreshLimiter, authController.refresh);
 router.post('/logout', refreshLimiter, authController.logout);
+=======
+router.post('/refresh', authLimiter, authController.refresh);
+router.post('/logout', authLimiter, authController.logout);
+router.post(
+  '/forgot-password',
+  authLimiter,
+  validate(Joi.object({ email: Joi.string().trim().email().required() })),
+  authController.forgotPassword
+);
+router.post(
+  '/reset-password',
+  authLimiter,
+  validate(
+    Joi.object({
+      token: Joi.string().trim().min(10).required(),
+      password: Joi.string()
+        .min(12)
+        .max(128)
+        .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/)
+        .required(),
+    })
+  ),
+  authController.resetPassword
+);
+>>>>>>> Stashed changes
 
 router.get(
   '/google',

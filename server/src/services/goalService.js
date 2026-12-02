@@ -1,8 +1,7 @@
 /**
  * src/services/goalService.js
  * Layer: Services / Domain Logic
- * Responsibility: Tracks daily, weekly, and monthly coding targets and evaluates completion
- *                 progress against synced accepted submissions and solved problems.
+ * Responsibility: Tracks daily, weekly, and monthly coding targets in PostgreSQL.
  * Interaction: Invoked by goalController and syncService.
  */
 
@@ -73,6 +72,7 @@ async function calculateGoalProgress(userId, startDate, endDate) {
 }
 
 async function getGoals(userId, activeOnly = false) {
+<<<<<<< Updated upstream
   const todayStart = new Date();
   todayStart.setUTCHours(0, 0, 0, 0);
 
@@ -163,11 +163,68 @@ async function deleteGoal(userId, goalId) {
     throw new AppError('Access denied.', 403, ERROR_CODES.AUTHORIZATION_ERROR);
   }
 
+=======
+  return prisma.goal.findMany({
+    where: {
+      userId,
+      ...(activeOnly ? { isCompleted: false } : {}),
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+async function createGoal(userId, goalData = {}) {
+  const now = new Date();
+  const periodDays = goalData.type === 'daily' ? 1 : goalData.type === 'monthly' ? 30 : 7;
+  const startDate = goalData.startDate ? new Date(goalData.startDate) : now;
+  const endDate = goalData.endDate
+    ? new Date(goalData.endDate)
+    : new Date(startDate.getTime() + periodDays * 86400000);
+
+  return prisma.goal.create({
+    data: {
+      userId,
+      type: goalData.type || 'weekly',
+      targetCount: Math.max(1, Number(goalData.targetCount || goalData.target || 5)),
+      currentCount: Math.max(0, Number(goalData.currentCount || 0)),
+      startDate,
+      endDate,
+      isCompleted: Boolean(goalData.isCompleted),
+    },
+  });
+}
+
+async function updateGoal(userId, goalId, updates = {}) {
+  const existing = await prisma.goal.findFirst({ where: { id: goalId, userId } });
+  if (!existing) return null;
+
+  const nextCurrent =
+    updates.currentCount !== undefined ? Number(updates.currentCount) : existing.currentCount;
+  const nextTarget =
+    updates.targetCount !== undefined ? Number(updates.targetCount) : existing.targetCount;
+
+  return prisma.goal.update({
+    where: { id: goalId },
+    data: {
+      ...(updates.type ? { type: updates.type } : {}),
+      ...(updates.targetCount !== undefined ? { targetCount: nextTarget } : {}),
+      ...(updates.currentCount !== undefined ? { currentCount: nextCurrent } : {}),
+      isCompleted:
+        updates.isCompleted !== undefined ? Boolean(updates.isCompleted) : nextCurrent >= nextTarget,
+    },
+  });
+}
+
+async function deleteGoal(userId, goalId) {
+  const existing = await prisma.goal.findFirst({ where: { id: goalId, userId } });
+  if (!existing) return false;
+>>>>>>> Stashed changes
   await prisma.goal.delete({ where: { id: goalId } });
   return true;
 }
 
 async function evaluateGoalsOnActivity(userId) {
+<<<<<<< Updated upstream
   const todayStart = new Date();
   todayStart.setUTCHours(0, 0, 0, 0);
 
@@ -200,6 +257,9 @@ async function evaluateGoalsOnActivity(userId) {
   }
 
   return results;
+=======
+  return getGoals(userId, true);
+>>>>>>> Stashed changes
 }
 
 module.exports = {

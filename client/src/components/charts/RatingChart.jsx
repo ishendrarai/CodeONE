@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   ResponsiveContainer,
   LineChart,
@@ -7,24 +7,22 @@ import {
   YAxis,
   Tooltip,
   CartesianGrid,
-  ReferenceLine,
 } from 'recharts';
 
-const MOCK_RATING_DATA = [
-  { date: 'Dec 23', cf: 1540, atc: 1120, contest: 'Round 912' },
-  { date: 'Jan 24', cf: 1585, atc: 1180, contest: 'Round 918' },
-  { date: 'Feb 24', cf: 1620, atc: 1210, contest: 'ABC 341' },
-  { date: 'Mar 24', cf: 1610, atc: 1245, contest: 'Round 930' },
-  { date: 'Apr 24', cf: 1690, atc: 1260, contest: 'Round 938' },
-  { date: 'May 24', cf: 1720, atc: 1290, contest: 'ABC 352' },
-  { date: 'Jun 24', cf: 1715, atc: 1310, contest: 'Edu 166' },
-  { date: 'Jul 24', cf: 1760, atc: 1325, contest: 'Round 958' },
-  { date: 'Aug 24', cf: 1845, atc: 1380, contest: 'Round 965 (Peak)' },
-  { date: 'Sep 24', cf: 1766, atc: 1350, contest: 'Round 975' },
-  { date: 'Oct 24', cf: 1734, atc: 1316, contest: 'Round 983' },
-  { date: 'Nov 24', cf: 1782, atc: 1340, contest: 'Round 984' },
-];
+export default function RatingChart({ data = [] }) {
+  const points = (Array.isArray(data) ? data : []).map((item) => {
+    const dt = item.recordedAt ? new Date(item.recordedAt) : null;
+    const label = dt && !Number.isNaN(dt.getTime())
+      ? dt.toLocaleDateString('en-US', { month: 'short', year: '2-digit' })
+      : '';
+    return {
+      date: label,
+      rating: item.newRating,
+      platform: item.platform || 'codeforces',
+    };
+  });
 
+<<<<<<< Updated upstream
 const RANGE_MONTHS = {
   '3M': 3,
   '6M': 6,
@@ -65,12 +63,32 @@ export default function RatingChart() {
               {r}
             </button>
           ))}
+=======
+  if (points.length === 0) {
+    return (
+      <p className="text-xs text-ink-secondary py-8 text-center">
+        No rating history available yet.
+      </p>
+    );
+  }
+
+  const latest = points[points.length - 1]?.rating;
+  const peak = Math.max(...points.map((p) => p.rating));
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-4 text-xs font-mono">
+        <div className="flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#1890FF]" />
+          <span className="text-ink font-semibold">Latest: {latest}</span>
+          <span className="text-ink-muted">(Peak: {peak})</span>
+>>>>>>> Stashed changes
         </div>
       </div>
 
-      {/* Recharts Area */}
-      <div className="h-64 w-full">
+      <div className="h-56 w-full">
         <ResponsiveContainer width="100%" height="100%">
+<<<<<<< Updated upstream
           <LineChart data={visibleData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E0" vertical={false} />
             <XAxis
@@ -110,11 +128,19 @@ export default function RatingChart() {
               strokeOpacity={0.4}
               label={{ value: '1900 CM', position: 'insideTopRight', fill: '#0B0B0F', fontSize: 10, fontFamily: 'JetBrains Mono' }}
             />
+=======
+          <LineChart data={points}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E0" />
+            <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+            <YAxis domain={['auto', 'auto']} tick={{ fontSize: 11 }} />
+            <Tooltip />
+>>>>>>> Stashed changes
             <Line
               type="monotone"
-              dataKey="cf"
-              stroke="#1890FF"
+              dataKey="rating"
+              stroke="#0875DF"
               strokeWidth={2}
+<<<<<<< Updated upstream
               dot={{ r: 3, fill: '#1890FF', strokeWidth: 0 }}
               activeDot={{ r: 5, stroke: '#FFFFFF', strokeWidth: 2 }}
               isAnimationActive={false}
@@ -127,6 +153,9 @@ export default function RatingChart() {
               strokeDasharray="2 2"
               dot={false}
               isAnimationActive={false}
+=======
+              dot={{ r: 3 }}
+>>>>>>> Stashed changes
             />
           </LineChart>
         </ResponsiveContainer>
