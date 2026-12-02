@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Code2, Github } from 'lucide-react';
+import { Code2 } from 'lucide-react';
 
 export default function Footer() {
   return (
@@ -30,7 +30,7 @@ export default function Footer() {
         </div>
 
         <div className="text-[11px] font-mono text-ink-muted">
-          Built with React 18, Vite & Tailwind CSS. Light mode only.
+          Built with React 18, Vite & Tailwind CSS.
         </div>
       </div>
     </footer>

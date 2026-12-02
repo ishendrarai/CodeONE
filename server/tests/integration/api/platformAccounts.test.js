@@ -1,4 +1,4 @@
-/**
+﻿/**
  * tests/integration/api/platformAccounts.test.js
  * Layer: Tests / Integration / API
  * Responsibility: Tests /api/v1/platform-accounts linking, PostgreSQL challenge persistence,
@@ -532,6 +532,11 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       },
     ];
     jest.spyOn(prisma.platformAccount, 'findMany').mockResolvedValue(mockAccounts);
+    jest.spyOn(prisma.submission, 'findMany').mockResolvedValue([
+      { platformAccountId: ACCOUNT_ID, problemId: 'problem-1', externalId: 'submission-1' },
+      { platformAccountId: ACCOUNT_ID, problemId: 'problem-1', externalId: 'submission-2' },
+      { platformAccountId: ACCOUNT_ID, problemId: 'problem-2', externalId: 'submission-3' },
+    ]);
 
     const res = await request(app)
       .get('/api/v1/platform-accounts')
@@ -539,7 +544,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.data).toEqual(mockAccounts);
+    expect(res.body.data).toEqual([{ ...mockAccounts[0], solvedCount: 2 }]);
   });
 
   test('16. DELETE /api/v1/platform-accounts/:id unlinks account owned by caller', async () => {
@@ -558,5 +563,58 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(deleteSpy).toHaveBeenCalledWith({ where: { id: ACCOUNT_ID } });
+  });
+
+  test('17. Links non-challenge platforms after public profile lookup', async () => {
+    jest.spyOn(prisma.platformAccount, 'findFirst').mockResolvedValue(null);
+    jest.spyOn(adapterRegistry, 'getAdapter').mockReturnValue({
+      capabilities: () => ({ profile: true, ownershipChallenge: false }),
+      normalizeHandle: (handle) => handle.trim(),
+      fetchProfile: jest.fn().mockResolvedValue({
+        platform: 'atcoder',
+        handle: 'chokudai',
+        canonicalHandle: 'chokudai',
+        rating: null,
+        rank: 'AC Rank #4165',
+      }),
+    });
+    const createSpy = jest.spyOn(prisma.platformAccount, 'create').mockResolvedValue({
+      id: ACCOUNT_ID,
+      userId: USER_A,
+      platformName: 'atcoder',
+      username: 'chokudai',
+      verificationStatus: 'verified',
+      verifiedAt: new Date(),
+      rating: null,
+      rank: 'AC Rank #4165',
+      lastSynced: null,
+      isActive: true,
+      syncFrequency: 3600,
+    });
+
+    const res = await request(app)
+      .post('/api/v1/platform-accounts')
+      .set('Authorization', authHeader(USER_A))
+      .send({ platform: 'atcoder', username: 'chokudai' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data).toMatchObject({
+      verified: true,
+      account: {
+        platformName: 'atcoder',
+        username: 'chokudai',
+        verificationStatus: 'verified',
+      },
+    });
+    expect(createSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          platformName: 'atcoder',
+          username: 'chokudai',
+          verificationStatus: 'verified',
+          verificationTokenHash: null,
+        }),
+      })
+    );
   });
 });

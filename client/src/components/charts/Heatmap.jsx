@@ -32,10 +32,13 @@ export default function Heatmap({ data = [] }) {
     weeks.forEach((week, colIdx) => {
       const firstDay = week[0]?.date;
       if (firstDay) {
-        const m = firstDay.getMonth();
-        if (m !== lastMonth) {
-          headers.push({ col: colIdx, label: MONTH_NAMES[m] });
-          lastMonth = m;
+        const parsed = firstDay instanceof Date ? firstDay : new Date(firstDay);
+        if (!Number.isNaN(parsed.getTime())) {
+          const m = parsed.getUTCMonth();
+          if (m !== lastMonth) {
+            headers.push({ col: colIdx, label: MONTH_NAMES[m] });
+            lastMonth = m;
+          }
         }
       }
     });
@@ -104,10 +107,10 @@ export default function Heatmap({ data = [] }) {
               {weeks.map((week, colIdx) => (
                 <div key={colIdx} className="flex flex-col gap-1">
                   {week.map((day, rowIdx) => {
-                    const color = HEAT_COLORS[day.intensity] || HEAT_COLORS[0];
+                    const color = HEAT_COLORS[day.level ?? day.intensity] || HEAT_COLORS[0];
                     return (
                       <motion.div
-                        key={day.dateString || `${colIdx}_${rowIdx}`}
+                        key={day.dateString || (typeof day.date === 'string' ? day.date : `${colIdx}_${rowIdx}`)}
                         initial={{ opacity: 0, scale: 0.6 }}
                         animate={{ opacity: 1, scale: 1 }}
                         transition={{
@@ -133,7 +136,7 @@ export default function Heatmap({ data = [] }) {
             <span className="font-semibold text-ink">
               {hoveredCell.count === 0 ? 'No' : hoveredCell.count} submissions
             </span>{' '}
-            on {format(hoveredCell.date, 'EEEE, MMMM d, yyyy')}
+            on {format(hoveredCell.date instanceof Date ? hoveredCell.date : new Date(hoveredCell.date), 'EEEE, MMMM d, yyyy')}
           </div>
         )}
       </div>

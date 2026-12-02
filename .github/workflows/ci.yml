@@ -63,3 +63,6 @@ jobs:
 
       - name: Test server
         run: npm test --workspace=server
+
+      - name: Test client
+        run: npm test --workspace=client

@@ -84,7 +84,7 @@ async function seed() {
 
     // 2. Seed Test Users across all 4 RBAC roles (idempotent)
     console.log(`Seeding ${TEST_USERS.length} test users...`);
-    const defaultPasswordHash = await hashPassword('CodeONE@Test123');
+    const defaultPasswordHash = await hashPassword('CodeOneTest123!');
     for (const user of TEST_USERS) {
       await prisma.user.upsert({
         where: { email: user.email },

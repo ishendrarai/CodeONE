@@ -1,22 +1,28 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Code2, Flame, Trophy, ExternalLink, ShieldCheck, Share2, Check, ArrowLeft } from 'lucide-react';
+import { Share2, Check, ArrowLeft } from 'lucide-react';
 import Card from '../components/ui/Card';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Heatmap from '../components/charts/Heatmap';
-import RatingChart from '../components/charts/RatingChart';
-import { DEMO_USER } from '../data/mockUser';
-import { fetchDashboardSummary } from '../data/mockService';
+import { useAuth } from '../context/AuthContext';
+import { useDashboard } from '../hooks/useAnalytics';
+import { usePlatformAccounts } from '../hooks/useProfile';
 
 export default function PublicProfile() {
   const { handle } = useParams();
-  const [data, setData] = useState(null);
+  const { user } = useAuth();
+  const { data } = useDashboard();
+  const { data: accounts = [] } = usePlatformAccounts(user?.id);
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    fetchDashboardSummary().then((res) => setData(res));
-  }, []);
+  const displayName = user?.name || handle || 'CodeONE User';
+  const initials = displayName
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
 
   const handleShare = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -27,7 +33,6 @@ export default function PublicProfile() {
   return (
     <div className="min-h-screen bg-app-bg text-ink py-10 px-4 sm:px-6">
       <div className="max-w-4xl mx-auto space-y-6">
-        {/* Back navigation */}
         <div className="flex items-center justify-between">
           <Link
             to="/dashboard"
@@ -47,66 +52,38 @@ export default function PublicProfile() {
           </Button>
         </div>
 
-        {/* ─── Profile Header Hero Card ─── */}
         <Card className="p-6 sm:p-8 bg-white space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div className="flex items-start gap-4">
-              {/* Initials Avatar */}
               <div className="w-16 h-16 rounded-2xl bg-ink text-white flex items-center justify-center font-mono text-xl font-bold shrink-0 shadow-sm">
-                {DEMO_USER.initials}
+                {initials}
               </div>
 
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-bold tracking-tight text-ink">{DEMO_USER.name}</h1>
-                  <Badge variant="accent" size="xs">
-                    <ShieldCheck size={12} className="inline mr-0.5 text-accent" /> Verified
-                  </Badge>
+                <h1 className="text-xl font-bold text-ink">{displayName}</h1>
+                <div className="flex flex-wrap gap-2">
+                  {accounts.map((acc) => (
+                    <Badge key={acc.id} variant="accent" size="xs">
+                      {acc.platformName}: @{acc.username} {acc.rating ? `(${acc.rating})` : ''}
+                    </Badge>
+                  ))}
                 </div>
-                <p className="font-mono text-xs text-ink-muted">@{handle || DEMO_USER.handle}</p>
-                <p className="text-xs text-ink-secondary mt-1">{DEMO_USER.bio}</p>
-                <p className="text-[11px] font-mono text-ink-muted">
-                  {DEMO_USER.college} • Class of {DEMO_USER.graduationYear}
-                </p>
               </div>
             </div>
 
-            {/* Quick Ratings Pillar */}
-            <div className="flex sm:flex-col items-end gap-2 shrink-0">
-              <div className="text-right">
-                <span className="mono-label">Codeforces</span>
-                <p className="font-mono text-xl font-bold text-[#1890FF]">1,782</p>
-                <p className="text-[10px] font-mono text-ink-muted">Candidate Master</p>
+            <div className="flex gap-6 font-mono text-sm">
+              <div>
+                <div className="text-ink-muted text-xs">Solved</div>
+                <div className="text-xl font-bold">{data?.totalSolved || 0}</div>
               </div>
-              <div className="text-right pt-1">
-                <span className="mono-label">AtCoder</span>
-                <p className="font-mono text-base font-bold text-[#00C0C0]">1,340 (Cyan)</p>
+              <div>
+                <div className="text-ink-muted text-xs">Streak</div>
+                <div className="text-xl font-bold">{data?.currentStreak || 0}d</div>
               </div>
             </div>
           </div>
 
-          {/* Key Stat Strips */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-app-border">
-            <div className="p-3 bg-app-bg rounded-xl border border-app-border">
-              <span className="mono-label">Total Solved</span>
-              <p className="font-mono text-lg font-bold text-ink mt-0.5">979</p>
-            </div>
-            <div className="p-3 bg-app-bg rounded-xl border border-app-border">
-              <span className="mono-label">Active Streak</span>
-              <div className="flex items-center gap-1 mt-0.5">
-                <p className="font-mono text-lg font-bold text-ink">19 Days</p>
-                <Flame size={14} className="text-amber-500 fill-amber-500" />
-              </div>
-            </div>
-            <div className="p-3 bg-app-bg rounded-xl border border-app-border">
-              <span className="mono-label">Max Rating</span>
-              <p className="font-mono text-lg font-bold text-[#1890FF] mt-0.5">1,845</p>
-            </div>
-            <div className="p-3 bg-app-bg rounded-xl border border-app-border">
-              <span className="mono-label">Global Percentile</span>
-              <p className="font-mono text-lg font-bold text-verdict-ac mt-0.5">Top 1.6%</p>
-            </div>
-          </div>
+          <Heatmap data={data?.heatmap || []} />
         </Card>
 
         {/* ─── 365-Day Activity Heatmap ─── */}
@@ -114,7 +91,9 @@ export default function PublicProfile() {
           <Card className="p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-sm font-semibold text-ink">365-Day Activity Telemetry</h2>
-              <span className="text-xs font-mono text-ink-muted">214 Active Days</span>
+              <span className="text-xs font-mono text-ink-muted">
+                {data.heatmap.filter((d) => (d.count || 0) > 0).length} Active Days
+              </span>
             </div>
             <Heatmap data={data.heatmap} />
           </Card>

@@ -24,7 +24,8 @@ function setRefreshCookie(res, token) {
 }
 
 function clearRefreshCookie(res) {
-  res.clearCookie(COOKIE_NAME, refreshCookieOptions());
+  const { maxAge: _maxAge, ...clearOptions } = refreshCookieOptions();
+  res.clearCookie(COOKIE_NAME, clearOptions);
 }
 
 function requestMetadata(req) {
@@ -105,6 +106,25 @@ async function oauthComplete(req, res, next) {
   }
 }
 
+async function forgotPassword(req, res, next) {
+  try {
+    const result = await authService.requestPasswordReset(req.body.email, requestMetadata(req));
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function resetPassword(req, res, next) {
+  try {
+    const result = await authService.resetPassword(req.body.token, req.body.password, requestMetadata(req));
+    clearRefreshCookie(res);
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   register,
   signup: register,
@@ -112,5 +132,7 @@ module.exports = {
   refresh,
   logout,
   oauthComplete,
+  forgotPassword,
+  resetPassword,
   clearRefreshCookie,
 };

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * src/services/platformAccountService.js
  * Layer: Services / Domain Logic
  * Responsibility: Manages linking, zero-credential handle ownership verification,
@@ -15,6 +15,7 @@ const { logSecurityEvent } = require('./auditService');
 const { ERROR_CODES } = require('../utils/constants');
 
 const CHALLENGE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const ACCEPTED_VERDICTS = ['accepted', 'ACCEPTED', 'ok', 'OK', 'ac', 'AC'];
 
 const SAFE_ACCOUNT_SELECT = {
   id: true,
@@ -123,18 +124,55 @@ function mapUniqueConstraintError(err, platformName, username) {
 }
 
 async function getLinkedAccounts(userId) {
-  return prisma.platformAccount.findMany({
+  const accounts = await prisma.platformAccount.findMany({
     where: { userId },
     select: SAFE_ACCOUNT_SELECT,
     orderBy: { platformName: 'asc' },
   });
+
+  if (!Array.isArray(accounts) || accounts.length === 0) {
+    return accounts;
+  }
+
+  const accountIds = accounts.map((account) => account.id).filter(Boolean);
+  const solvedKeysByAccount = new Map();
+  if (accountIds.length > 0 && typeof prisma.submission?.findMany === 'function') {
+    const acceptedSubmissions = await prisma.submission.findMany({
+      where: {
+        platformAccountId: { in: accountIds },
+        verdict: { in: ACCEPTED_VERDICTS },
+      },
+      select: {
+        platformAccountId: true,
+        problemId: true,
+        externalId: true,
+      },
+    });
+
+    if (Array.isArray(acceptedSubmissions)) {
+      for (const submission of acceptedSubmissions) {
+        if (!submission?.platformAccountId) continue;
+        if (!solvedKeysByAccount.has(submission.platformAccountId)) {
+          solvedKeysByAccount.set(submission.platformAccountId, new Set());
+        }
+        solvedKeysByAccount
+          .get(submission.platformAccountId)
+          .add(submission.problemId || `ext:${submission.externalId}`);
+      }
+    }
+  }
+
+  return accounts.map((account) => ({
+    ...account,
+    solvedCount: solvedKeysByAccount.get(account.id)?.size || 0,
+  }));
 }
 
 async function linkAccount(userId, platform, username) {
   const platformName = typeof platform === 'string' ? platform.trim().toLowerCase() : '';
   const adapter = adapterRegistry.getPlatformAdapter(platformName);
   const capabilities = adapter.capabilities();
-  if (!capabilities.profile || !capabilities.ownershipChallenge) {
+  if (!capabilities.profile) {
     throw createServiceError(
       'This platform does not support account verification.',
       400,
@@ -174,6 +212,56 @@ async function linkAccount(userId, platform, username) {
       409,
       ERROR_CODES.CONFLICT
     );
+  }
+
+  if (!capabilities.ownershipChallenge) {
+    const profileSnapshot = await adapter.fetchProfile(normalizedHandle);
+    const canonicalHandle =
+      (typeof profileSnapshot?.canonicalHandle === 'string' && profileSnapshot.canonicalHandle.trim()) ||
+      (typeof profileSnapshot?.handle === 'string' && profileSnapshot.handle.trim()) ||
+      normalizedHandle;
+
+    let createdAccount;
+    try {
+      createdAccount = await prisma.platformAccount.create({
+        data: {
+          userId,
+          platformName,
+          username: canonicalHandle,
+          verificationStatus: 'verified',
+          verifiedAt: new Date(),
+          rating: profileSnapshot?.rating ?? null,
+          rank: profileSnapshot?.rank ?? null,
+          verificationTokenHash: null,
+          verificationExpiresAt: null,
+        },
+        select: SAFE_ACCOUNT_SELECT,
+      });
+    } catch (err) {
+      throw mapUniqueConstraintError(err, platformName, canonicalHandle);
+    }
+
+    const account = toSafeAccount(createdAccount);
+    await logSecurityEvent({
+      actorUserId: userId,
+      actorRole: 'user',
+      action: 'PLATFORM_ACCOUNT_VERIFIED',
+      resourceType: 'platform_account',
+      resourceId: account.id,
+      status: 'success',
+      metadata: {
+        platformName,
+        username: canonicalHandle,
+        verificationMethod: 'public_handle_lookup',
+      },
+    });
+
+    return {
+      ...account,
+      account,
+      verified: true,
+      verification: null,
+    };
   }
 
   const challengeCode = generateChallengeCode();

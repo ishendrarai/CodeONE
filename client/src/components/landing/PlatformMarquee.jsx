@@ -3,11 +3,11 @@ import React from 'react';
 const PLATFORMS = [
   { name: 'Codeforces', status: 'Official REST API (Active)', color: '#1890FF' },
   { name: 'AtCoder', status: 'AtCoder Problems (Active)', color: '#00C0C0' },
+  { name: 'Codewars', status: 'Official v1 API (Active)', color: '#B1361E' },
   { name: 'LeetCode', status: 'Manual Import Planned', color: '#FFA116' },
   { name: 'CodeChef', status: 'Manual Import Planned', color: '#5B4638' },
-  { name: 'CSES Problemset', status: 'Directory Tracker', color: '#4B5563' },
-  { name: 'Codewars', status: 'v1 API Connector', color: '#B1361E' },
-  { name: 'HackerRank', status: 'Profile Importer', color: '#00EA64' },
+  { name: 'CSES Problemset', status: 'Manual / Planned', color: '#4B5563' },
+  { name: 'HackerRank', status: 'Enterprise / Planned', color: '#00EA64' },
 ];
 
 export default function PlatformMarquee() {

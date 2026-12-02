@@ -7,6 +7,7 @@ import Modal from '../components/ui/Modal';
 import ProgressRing from '../components/ui/ProgressRing';
 import { Plus, Trash2, AlertCircle, Target } from 'lucide-react';
 import { fetchGoals, createGoal, deleteGoal } from '../services/goalService';
+import { useUpdateGoal } from '../hooks/useGoals';
 
 function getPeriodRange(type) {
   const now = new Date();
@@ -46,6 +47,7 @@ export default function Goals() {
   const [newTarget, setNewTarget] = useState('5');
   const [newPeriod, setNewPeriod] = useState('weekly');
   const [saving, setSaving] = useState(false);
+  const updateGoal = useUpdateGoal();
 
   const loadGoals = useCallback(async () => {
     setLoading(true);
@@ -101,12 +103,27 @@ export default function Goals() {
     }
   };
 
+  const incrementProgress = (goal) => {
+    const current = Number(goal.current) || 0;
+    const target = Number(goal.target) || 0;
+    if (current >= target) return;
+
+    updateGoal.mutate(
+      { goalId: goal.id, updates: { current: current + 1 } },
+      {
+        onSuccess: loadGoals,
+        onError: (err) => {
+          setErrorMsg(err?.response?.data?.error?.message || 'Failed to update goal progress.');
+        },
+      }
+    );
+  };
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-ink">Coding Goals & Milestones</h1>
+          <h1 className="text-xl font-bold tracking-tight text-ink">Practice Goals</h1>
           <p className="text-xs text-ink-secondary mt-0.5">
             Set daily, weekly, or monthly problem targets tracked automatically against your solved problems.
           </p>
@@ -190,6 +207,14 @@ export default function Goals() {
                       {progressPercent}%
                     </span>
                   </ProgressRing>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => incrementProgress(g)}
+                    disabled={isDone || updateGoal.isPending}
+                  >
+                    +1 Solved
+                  </Button>
                   <button
                     type="button"
                     aria-label={`Delete ${getGoalLabel(g.type)}`}

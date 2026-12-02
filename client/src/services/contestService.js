@@ -8,7 +8,7 @@
 import api from './api';
 
 export async function fetchContests(params = {}) {
-  const { data } = await api.get('/contests/upcoming', { params });
+  const { data } = await api.get('/contests/upcoming', { params, timeout: 20000 });
   return data.data;
 }
 

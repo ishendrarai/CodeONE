@@ -72,7 +72,7 @@ export default function Hero() {
         >
           <div className="bg-white border border-app-border rounded-2xl shadow-modal p-6 text-left relative overflow-hidden">
             {/* Window Dots */}
-            <div className="flex items-center justify-between pb-4 border-b border-app-border mb-5">
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-app-border mb-5">
               <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-[#E5E5E0]" />
                 <span className="w-2.5 h-2.5 rounded-full bg-[#E5E5E0]" />
@@ -95,14 +95,14 @@ export default function Hero() {
               </div>
               <div className="p-3 bg-app-bg border border-app-border rounded-xl">
                 <p className="font-mono text-[10px] uppercase text-ink-muted">Problems Solved</p>
-                <div className="flex items-baseline gap-1.5 mt-1">
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 mt-1">
                   <span className="font-mono text-xl font-bold text-ink">979</span>
                   <span className="font-mono text-[11px] text-verdict-ac font-medium">+14 this wk</span>
                 </div>
               </div>
               <div className="p-3 bg-app-bg border border-app-border rounded-xl">
                 <p className="font-mono text-[10px] uppercase text-ink-muted">CF Rating</p>
-                <div className="flex items-baseline gap-1.5 mt-1">
+                <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 mt-1">
                   <span className="font-mono text-xl font-bold text-[#1890FF]">1,782</span>
                   <span className="font-mono text-[11px] text-ink-muted">CM Target</span>
                 </div>
@@ -118,15 +118,15 @@ export default function Hero() {
 
             {/* Mini Heatmap Strip Preview */}
             <div className="p-3 bg-app-bg border border-app-border rounded-xl">
-              <div className="flex items-center justify-between text-xs font-mono text-ink-muted mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-ink-muted mb-2">
                 <span>365-Day Combined Heatmap (Codeforces + AtCoder)</span>
-                <span className="text-ink font-semibold">214 Active Days</span>
+                <span className="text-ink font-semibold shrink-0">214 Active Days</span>
               </div>
-              <div className="flex gap-1 overflow-hidden h-7 items-center opacity-90">
+              <div className="flex gap-1 overflow-x-auto pb-1 h-7 items-center opacity-90">
                 {Array.from({ length: 48 }).map((_, i) => (
                   <div
                     key={i}
-                    className="w-3.5 h-3.5 rounded-[2px]"
+                    className="w-3.5 h-3.5 shrink-0 rounded-[2px]"
                     style={{
                       backgroundColor:
                         i % 5 === 0

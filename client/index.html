@@ -5,6 +5,13 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CodeONE - Unified Intelligence Layer for Competitive Programmers</title>
+    <script>
+      try {
+        var storedTheme = localStorage.getItem('codeone_theme') === 'dark' ? 'dark' : 'light';
+        if (storedTheme === 'dark') document.documentElement.classList.add('dark');
+        document.documentElement.dataset.theme = storedTheme;
+      } catch (e) {}
+    </script>
   </head>
   <body class="bg-[#FAFAF8] text-[#0B0B0F] antialiased">
     <div id="root"></div>

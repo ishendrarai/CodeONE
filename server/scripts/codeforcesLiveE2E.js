@@ -1,15 +1,9 @@
 require('dotenv').config();
 
 const crypto = require('crypto');
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
 const app = require('../src/app');
 const prisma = require('../src/config/database');
 const { signAccessToken } = require('../src/utils/jwt');
-
-const stateFile = process.env.CODEONE_E2E_STATE_FILE
-  || path.join(os.tmpdir(), 'codeone-codeforces-e2e-state.json');
 
 function assertSafeEnvironment() {
   if (process.env.CODEONE_E2E_CONFIRM !== 'YES') {
@@ -40,7 +34,12 @@ async function withApi(userId, action) {
 
     const address = server.address();
     const baseUrl = `http://127.0.0.1:${address.port}/api/v1`;
-    const token = signAccessToken({ sub: userId, role: 'user', sid: 'live-e2e' });
+    const token = signAccessToken({
+      sub: userId,
+      email: 'codeforces-e2e@example.invalid',
+      role: 'USER',
+      sid: 'live-e2e',
+    });
     const request = async (endpoint, method, body) => {
       const response = await fetch(`${baseUrl}${endpoint}`, {
         method,
@@ -65,78 +64,30 @@ async function withApi(userId, action) {
   }
 }
 
-async function prepare() {
-  const handle = process.env.CODEFORCES_E2E_HANDLE;
-  if (!handle) {
-    throw new Error('Set CODEFORCES_E2E_HANDLE to a Codeforces handle you control.');
-  }
-  if (fs.existsSync(stateFile)) {
-    throw new Error(`An E2E state file already exists at ${stateFile}; verify or remove that state first.`);
-  }
+async function main() {
+  assertSafeEnvironment();
+  const handle = process.env.CODEFORCES_E2E_HANDLE || 'tourist';
 
-  let user;
-  try {
-    user = await prisma.user.create({
-      data: {
-        name: 'Codeforces E2E',
-        email: `codeforces-e2e-${crypto.randomUUID()}@example.invalid`,
-      },
-      select: { id: true },
-    });
-    const account = await withApi(user.id, (request) => request('/platform-accounts', 'POST', {
-      platform: 'codeforces',
-      username: handle,
-    }));
-    const state = {
-      userId: user.id,
-      accountId: account.id,
-      handle,
-      expiresAt: account.verificationExpiresAt,
-    };
-    fs.writeFileSync(stateFile, JSON.stringify(state), { flag: 'wx' });
-    console.log(`Temporary verification code: ${account.verificationCode}`);
-    console.log('Place it in the Codeforces profile city or organization field.');
-    console.log(`After updating the profile, run the verify phase. Temporary state: ${stateFile}`);
-  } catch (error) {
-    if (user) {
-      await prisma.user.deleteMany({ where: { id: user.id } });
-    }
-    throw error;
-  } finally {
-    await prisma.$disconnect();
-  }
-}
-
-async function verify() {
-  if (!fs.existsSync(stateFile)) {
-    throw new Error(`No prepared E2E state found at ${stateFile}; run the prepare phase first.`);
-  }
-  const verificationCode = process.env.CODEONE_E2E_VERIFICATION_CODE;
-  if (!/^[a-f0-9]{64}$/i.test(verificationCode || '')) {
-    throw new Error('Set CODEONE_E2E_VERIFICATION_CODE to the temporary code from the prepare phase.');
-  }
-
-  const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-  if (new Date(state.expiresAt) <= new Date()) {
-    throw new Error('The one-time challenge expired; remove the profile code and prepare a new run.');
-  }
+  const user = await prisma.user.create({
+    data: {
+      name: 'Codeforces E2E',
+      email: `codeforces-e2e-${crypto.randomUUID()}@example.invalid`,
+    },
+    select: { id: true },
+  });
 
   try {
-    await withApi(state.userId, async (request) => {
-      const ownership = await request(
-        `/platform-accounts/${state.accountId}/verify`,
-        'POST',
-        { verificationCode }
-      );
-      if (!ownership.verified || ownership.verificationStatus !== 'verified') {
-        throw new Error('Codeforces did not confirm ownership. Check the profile field and prepare a new run.');
-      }
+    await withApi(user.id, async (request) => {
+      const account = await request('/platform-accounts', 'POST', {
+        platform: 'codeforces',
+        username: handle,
+      });
 
-      const queued = await request(`/sync/platform-accounts/${state.accountId}`, 'POST');
+      const queued = await request(`/sync/platform-accounts/${account.id}`, 'POST');
       const deadline = Date.now() + 45_000;
       let completedLog;
       while (Date.now() < deadline) {
-        const logs = await request(`/sync/logs?platformAccountId=${state.accountId}`, 'GET');
+        const logs = await request(`/sync/logs?platformAccountId=${account.id}`, 'GET');
         completedLog = logs.find((log) => log.id === queued.syncLogId);
         if (completedLog && completedLog.status !== 'running') {
           break;
@@ -150,36 +101,21 @@ async function verify() {
       }
 
       const linkedAccounts = await request('/platform-accounts', 'GET');
-      const syncedAccount = linkedAccounts.find((item) => item.id === state.accountId);
+      const syncedAccount = linkedAccounts.find((item) => item.id === account.id);
       if (!syncedAccount || !syncedAccount.lastSynced) {
         throw new Error('Sync log succeeded but the account profile snapshot was not updated.');
       }
-      console.log(`PASS: ownership verified for ${state.handle}; sync ${completedLog.id} completed.`);
-      console.log(`Sync result: ${completedLog.status}, recordsFetched=${completedLog.recordsFetched}.`);
-      console.log('Remove the temporary code from the Codeforces profile now.');
+
+      console.log(`PASS: linked handle ${handle} and completed sync ${completedLog.id} (recordsFetched=${completedLog.recordsFetched}).`);
     });
   } finally {
     try {
-      await prisma.user.deleteMany({ where: { id: state.userId } });
-    } finally {
-      fs.rmSync(stateFile, { force: true });
-      await prisma.$disconnect();
+      await prisma.platformAccount.deleteMany({ where: { userId: user.id } });
+    } catch {
+      // Ignore cleanup errors so the original E2E error (if any) is preserved.
     }
+    await prisma.$disconnect();
   }
-}
-
-async function main() {
-  assertSafeEnvironment();
-  const phase = process.argv[2];
-  if (phase === 'prepare') {
-    await prepare();
-    return;
-  }
-  if (phase === 'verify') {
-    await verify();
-    return;
-  }
-  throw new Error('Usage: npm run test:e2e:codeforces -- <prepare|verify>');
 }
 
 main().catch((error) => {

@@ -8,10 +8,11 @@ const Joi = require('joi');
 
 const userRoles = ['USER', 'MODERATOR', 'ADMIN', 'AUDITOR'];
 
-router.use(authenticate, authorizeRoles('ADMIN'));
+router.use(authenticate);
 
 router.get(
   '/users',
+  authorizeRoles('ADMIN'),
   validate(
     Joi.object({
       role: Joi.string().valid(...userRoles),
@@ -24,10 +25,11 @@ router.get(
 );
 router.patch(
   '/users/:id/role',
+  authorizeRoles('ADMIN'),
   validate(Joi.object({ id: Joi.string().guid({ version: ['uuidv4', 'uuidv5'] }).required() }), 'params'),
   validate(Joi.object({ role: Joi.string().valid(...userRoles).required() })),
   adminController.changeUserRole
 );
-router.get('/audit-logs', adminController.listAuditLogs);
+router.get('/audit-logs', authorizeRoles('ADMIN', 'AUDITOR'), adminController.listAuditLogs);
 
 module.exports = router;

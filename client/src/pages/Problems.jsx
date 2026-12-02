@@ -38,7 +38,6 @@ export default function Problems() {
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
 
-  // Notes drawer state
   const [activeNotesProblem, setActiveNotesProblem] = useState(null);
   const [noteContent, setNoteContent] = useState('');
   const [savingNote, setSavingNote] = useState(false);
@@ -133,7 +132,7 @@ export default function Problems() {
     }
   };
 
-  const openNotes = (problem) => {
+  const openNotesDrawer = (problem) => {
     setActiveNotesProblem(problem);
     setNoteContent(problem.notes || '');
   };
@@ -157,15 +156,15 @@ export default function Problems() {
 
   return (
     <div className="space-y-6">
-      {/* Page Title */}
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-ink">Problem Tracker & Catalogue</h1>
-        <p className="text-xs text-ink-secondary mt-0.5">
-          Track verified solutions, annotate mistakes, and conquer your contest upsolve backlog.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-ink">Problem Catalogue</h1>
+          <p className="text-xs text-ink-secondary mt-0.5">
+            Synced problems from your connected competitive programming accounts.
+          </p>
+        </div>
       </div>
 
-      {/* Primary Tabs */}
       <Tabs tabs={TABS} activeTab={currentTab} onChange={handleTabChange} />
 
       {/* Error Banner */}
@@ -180,6 +179,9 @@ export default function Problems() {
       <div className="flex flex-col sm:flex-row items-center gap-3">
         <div className="flex-1 w-full sm:max-w-xs">
           <Input
+            id="problems-search"
+            name="search"
+            aria-label="Search problems or algorithmic tags"
             value={searchQuery}
             onChange={(e) => {
               setPage(1);
@@ -189,9 +191,11 @@ export default function Problems() {
             leftIcon={<Search size={14} />}
           />
         </div>
-
         <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
           <select
+            id="problems-platform-filter"
+            name="platform"
+            aria-label="Filter by platform"
             value={selectedPlatform}
             onChange={(e) => {
               setPage(1);
@@ -206,6 +210,9 @@ export default function Problems() {
           </select>
 
           <select
+            id="problems-difficulty-filter"
+            name="difficulty"
+            aria-label="Filter by difficulty"
             value={selectedDifficulty}
             onChange={(e) => {
               setPage(1);
@@ -220,6 +227,9 @@ export default function Problems() {
           </select>
 
           <select
+            id="problems-status-filter"
+            name="status"
+            aria-label="Filter by status"
             value={selectedStatus}
             onChange={(e) => {
               setPage(1);
@@ -368,6 +378,8 @@ export default function Problems() {
                     {/* Status Selector */}
                     <td className="py-3 px-4">
                       <select
+                        id={`problem-status-${p.id}`}
+                        name={`problemStatus-${p.id}`}
                         aria-label={`Status for ${p.title}`}
                         value={p.status || 'todo'}
                         onChange={(e) => handleStatusChange(p, e.target.value)}
@@ -385,7 +397,7 @@ export default function Problems() {
                     <td className="py-3 px-4 text-right">
                       <button
                         type="button"
-                        onClick={() => openNotes(p)}
+                        onClick={() => openNotesDrawer(p)}
                         className="inline-flex items-center gap-1 text-[11px] text-ink-secondary hover:text-ink px-2 py-1 rounded hover:bg-app-hover border border-transparent hover:border-app-border"
                       >
                         <FileText size={12} className={p.notes ? 'text-accent' : 'text-ink-muted'} />
@@ -427,11 +439,10 @@ export default function Problems() {
         )}
       </Card>
 
-      {/* Notes Slide-Over Drawer */}
       <Drawer
-        isOpen={!!activeNotesProblem}
+        isOpen={Boolean(activeNotesProblem)}
         onClose={() => setActiveNotesProblem(null)}
-        title={activeNotesProblem?.title ? `Notes: ${activeNotesProblem.title}` : 'Problem Notes'}
+        title={activeNotesProblem ? `Notes: ${activeNotesProblem.title}` : 'Problem Notes'}
       >
         <div className="space-y-4">
           <div className="p-3 bg-app-bg border border-app-border rounded-xl text-xs space-y-1 font-mono">

@@ -12,17 +12,28 @@ const app = require('./app');
 const prisma = require('./config/database');
 const redisClient = require('./config/redis');
 const { startContestRefreshJob } = require('./jobs/contestRefresh');
+const { startSyncScheduler, stopSyncScheduler } = require('./jobs/syncScheduler');
 
 const PORT = process.env.PORT || 5000;
+const REQUIRED_ENV_VARS = ['DATABASE_URL', 'JWT_SECRET', 'JWT_REFRESH_SECRET', 'COOKIE_SECRET'];
+
+function validateRequiredEnv(env = process.env) {
+  const missing = REQUIRED_ENV_VARS.filter((key) => !env[key] || String(env[key]).trim() === '');
+  if (missing.length > 0) {
+    throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
+  }
+}
 
 async function bootstrap() {
   try {
+    validateRequiredEnv(process.env);
     // Attempt database connection
     console.log('[Database] Connecting to PostgreSQL via Prisma...');
     try {
       await prisma.$connect();
       console.log('[Database] PostgreSQL connected successfully.');
       startContestRefreshJob();
+      startSyncScheduler();
     } catch (dbErr) {
       console.warn('[Database Notice] PostgreSQL not reachable on local port 5432.');
       console.warn('[Database Notice] API server will run with mock/unconnected state until PostgreSQL is started.');
@@ -34,8 +45,9 @@ async function bootstrap() {
     });
 
     // Graceful Shutdown Handler
-    async function gracefulShutdown(signal) {
+    const gracefulShutdown = async (signal) => {
       console.log(`\n[Server] Received ${signal}. Draining connections and shutting down gracefully...`);
+      stopSyncScheduler();
       server.close(async () => {
         console.log('[Server] HTTP connections closed.');
         try {
@@ -64,5 +76,7 @@ async function bootstrap() {
 if (require.main === module) {
   bootstrap();
 }
+
+bootstrap.validateRequiredEnv = validateRequiredEnv;
 
 module.exports = bootstrap;

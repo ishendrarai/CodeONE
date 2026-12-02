@@ -63,19 +63,8 @@ export async function linkPlatformAccount(platform, username) {
   return data.data;
 }
 
-export async function verifyPlatformOwnership(accountId, verificationCode) {
-  const { data } = await api.post(`/platform-accounts/${accountId}/verify`, { action: 'verify', verificationCode });
-  return data.data;
-}
-
 export async function unlinkPlatformAccount(accountId) {
   const { data } = await api.delete(`/platform-accounts/${accountId}`);
-  return data.data;
-}
-
-
-export async function requestPlatformChallenge(accountId) {
-  const { data } = await api.post(`/platform-accounts/${accountId}/verify`, { action: 'initiate' });
   return data.data;
 }
 

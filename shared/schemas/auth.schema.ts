@@ -18,7 +18,7 @@ const ianaTimezoneSchema = z
 const handleSchema = z
   .string()
   .trim()
-  .min(2)
+  .min(2, 'Handle must be at least 2 characters.')
   .max(100)
   .regex(/^[a-zA-Z0-9_.-]+$/, {
     message: 'Handle may only contain letters, numbers, underscores, hyphens, and dots.',
@@ -31,7 +31,7 @@ export const signupSchema = z
     handle: handleSchema,
     password: z
       .string()
-      .min(12)
+      .min(12, 'Password must be at least 12 characters.')
       .max(128)
       .regex(
         /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/,
@@ -47,7 +47,7 @@ export const signupSchema = z
 
 export const loginSchema = z.object({
   email: z.string().trim().email().transform((email) => email.toLowerCase()),
-  password: z.string().min(1),
+  password: z.string().min(1, 'Password is required.'),
 });
 
 export const profileTimezoneSchema = z.object({

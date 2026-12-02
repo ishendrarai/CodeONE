@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert } from '../components/primitives/alert';
@@ -35,6 +35,14 @@ const notificationToggles = [
   ['inAppGoalUpdates', 'In-app goal updates'],
 ];
 
+function detectBrowserTimezone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
 export default function Settings() {
   const { user, updateProfile, logout } = useAuth();
   const navigate = useNavigate();
@@ -50,6 +58,7 @@ export default function Settings() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteError, setDeleteError] = useState(null);
+  const timezoneInputRef = useRef(null);
   const settings = profile.data?.settings;
   const sessions = useQuery({
     queryKey: ['users', 'me', user.id, 'sessions'],
@@ -106,6 +115,14 @@ export default function Settings() {
       return;
     }
     save('Profile', { name, avatarUrl: form.get('avatarUrl').trim() || null });
+  }
+
+  function autoDetectTimezone() {
+    const detected = detectBrowserTimezone();
+    if (timezoneInputRef.current) {
+      timezoneInputRef.current.value = detected;
+    }
+    setFeedback({ section: 'Timezone', message: `Detected timezone: ${detected}` });
   }
 
   function saveTimezone(event) {
@@ -215,10 +232,15 @@ export default function Settings() {
 
           <SettingsForm title="Timezone" action="Save timezone" onSubmit={saveTimezone} pending={update.isPending} feedback={feedback} noValidate>
             <Field label="Account timezone" id="profile-timezone">
-              <Input id="profile-timezone" name="timezone" list="timezone-options" maxLength={64}
-                defaultValue={settings?.timezone || ''} placeholder="Select or enter a timezone"
-                aria-describedby="timezone-hint" aria-invalid={feedback?.section === 'Timezone' && Boolean(feedback.error)}
-                required />
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input ref={timezoneInputRef} id="profile-timezone" name="timezone" list="timezone-options" maxLength={64}
+                  defaultValue={settings?.timezone || detectBrowserTimezone()} placeholder="Select or enter a timezone"
+                  aria-describedby="timezone-hint" aria-invalid={feedback?.section === 'Timezone' && Boolean(feedback.error)}
+                  required />
+                <Button type="button" variant="outline" onClick={autoDetectTimezone} className="shrink-0">
+                  Auto-detect
+                </Button>
+              </div>
               <datalist id="timezone-options">
                 {timezoneOptions.map((timezone) => <option key={timezone} value={timezone} />)}
               </datalist>

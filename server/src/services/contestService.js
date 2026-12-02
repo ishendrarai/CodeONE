@@ -1,4 +1,4 @@
-/**
+﻿/**
  * src/services/contestService.js
  * Layer: Services / Domain Logic
  * Responsibility: Manages contest calendar discovery, scheduled ingestion (CLIST.by/Codeforces),
@@ -9,23 +9,57 @@
 const prisma = require('../config/database');
 const adapterRegistry = require('../integrations/adapters');
 
-async function getUpcomingContests({ userId, platform, limit = 50 } = {}) {
+async function getUpcomingContests({ userId, platform, limit = 50, upcoming = false } = {}) {
   const now = new Date();
-  const contests = await prisma.contest.findMany({
-    where: {
-      startTime: { gte: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000) },
-      ...(platform ? { platform: { equals: platform, mode: 'insensitive' } } : {}),
+  const where = {
+    startTime: {
+      gte: upcoming ? now : new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000),
     },
-    include: userId ? { reminders: { where: { userId }, select: { id: true } } } : undefined,
-    orderBy: { startTime: 'asc' },
-    take: Math.min(Math.max(Number(limit) || 50, 1), 100),
+    ...(platform && platform !== 'all'
+      ? { platform: { equals: platform, mode: 'insensitive' } }
+      : {}),
+  };
+  const fetchStoredContests = () =>
+    prisma.contest.findMany({
+      where,
+      include: userId ? { reminders: { where: { userId }, select: { id: true } } } : undefined,
+      orderBy: { startTime: upcoming ? 'asc' : 'desc' },
+      take: Math.min(Math.max(Number(limit) || 50, 1), 100),
+    });
+
+  let contests = await fetchStoredContests();
+  const hasAvailableContest = contests.some((contest) => {
+    const startTime = new Date(contest.startTime).getTime();
+    return upcoming
+      ? startTime >= now.getTime()
+      : startTime + contest.durationSeconds * 1000 > now.getTime();
   });
 
+  if (!hasAvailableContest) {
+    try {
+      const { rows = [] } = await refreshContestCalendar();
+      contests = await fetchStoredContests();
+      if (contests.length === 0 && rows.length > 0) {
+        contests = rows.slice(0, Number(limit) || 50).map((row) => ({
+          ...row,
+          id: row.id || row.externalId,
+        }));
+      }
+    } catch (err) {
+      console.warn('[ContestService] Failed to refresh contest calendar:', err.message);
+    }
+  }
+
   return contests
-    .filter((contest) => contest.startTime.getTime() + contest.durationSeconds * 1000 > now.getTime())
+    .filter((contest) => new Date(contest.startTime).getTime() + contest.durationSeconds * 1000 > now.getTime())
     .map(({ reminders = [], ...contest }) => ({
       ...contest,
       isReminded: reminders.length > 0,
+      status:
+        new Date(contest.startTime).getTime() > now.getTime()
+          ? 'upcoming'
+          : 'ongoing',
+      durationMinutes: Math.max(1, Math.round((contest.durationSeconds || 7200) / 60)),
     }));
 }
 
@@ -71,8 +105,15 @@ async function setContestReminder(userId, contestId, enabled) {
   });
 }
 
-async function getUserContestParticipations(userId, filters) {
-  return [];
+async function getUserContestParticipations(userId) {
+  return prisma.contestParticipation.findMany({
+    where: { platformAccount: { userId } },
+    include: {
+      contest: true,
+      platformAccount: { select: { platformName: true, username: true } },
+    },
+    orderBy: { contest: { startTime: 'desc' } },
+  });
 }
 
 async function refreshContestCalendar() {
@@ -103,7 +144,7 @@ async function refreshContestCalendar() {
     });
   }
 
-  return { ingestedCount: activeContests.length };
+  return { ingestedCount: activeContests.length, rows: activeContests };
 }
 
 module.exports = {

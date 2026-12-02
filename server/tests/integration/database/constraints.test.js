@@ -1,10 +1,32 @@
-/**
+﻿/**
  * tests/integration/database/constraints.test.js
  * Layer: Tests / Integration / Database
  * Responsibility: Verifies relational integrity and append-only immutability on audit_logs.
  */
 
+const fs = require('fs');
+const path = require('path');
 const prisma = require('../../../src/config/database');
+
+const EXPECTED_MODELS = [
+  'User',
+  'OAuthAccount',
+  'UserSession',
+  'RefreshToken',
+  'PlatformAccount',
+  'Problem',
+  'Tag',
+  'ProblemTag',
+  'UserProblem',
+  'Submission',
+  'RatingHistory',
+  'Contest',
+  'ContestParticipation',
+  'Goal',
+  'Notification',
+  'SyncLog',
+  'AuditLog',
+];
 
 describe('Database Constraints Integration Test Suite', () => {
   let dbAvailable = false;
@@ -20,6 +42,25 @@ describe('Database Constraints Integration Test Suite', () => {
 
   afterAll(async () => {
     await prisma.$disconnect();
+  });
+
+  it('defines the shared Prisma models and an immutable audit log migration', () => {
+    const schemaPath = path.resolve(__dirname, '../../../prisma/schema.prisma');
+    const schema = fs.readFileSync(schemaPath, 'utf8');
+    const models = [...schema.matchAll(/^model\s+(\w+)\s+\{/gm)].map((match) => match[1]);
+
+    for (const model of EXPECTED_MODELS) {
+      expect(models).toContain(model);
+    }
+
+    const migrationPath = path.resolve(
+      __dirname,
+      '../../../prisma/migrations/20261126000001_audit_logs_immutable/migration.sql'
+    );
+    const migration = fs.readFileSync(migrationPath, 'utf8');
+    expect(migration).toMatch(/REVOKE\s+UPDATE,\s*DELETE,\s*TRUNCATE\s+ON\s+TABLE\s+"audit_logs"/i);
+    expect(migration).toMatch(/CREATE\s+TRIGGER\s+trg_audit_logs_immutable/i);
+    expect(migration).toMatch(/BEFORE\s+UPDATE\s+OR\s+DELETE\s+ON\s+"audit_logs"/i);
   });
 
   it('prevents updating or deleting rows in audit_logs (append-only)', async () => {

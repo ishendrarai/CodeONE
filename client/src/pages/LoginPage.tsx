@@ -1,22 +1,62 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { LogIn, X } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import OAuthButtons from '../components/auth/OAuthButtons';
-import { Alert, AlertDescription, AlertTitle } from '../components/primitives/alert';
-import { Button } from '../components/primitives/button';
-import { Input } from '../components/primitives/input';
-import { Label } from '../components/primitives/label';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { z } from 'zod';
+import {
+  AuthCard,
+  AuthFooter,
+  Divider,
+  FormError,
+  FormInput,
+  OAuthButtons,
+  PasswordInput,
+  PrimaryButton,
+  SecondaryButton,
+} from '../components/auth';
 import { useAuth } from '../context/AuthContext';
+import { requestPasswordReset } from '../services/authService';
 import { loginSchema, type LoginInput } from '../schemas/auth.schema';
+
+function getInitialAuthError(search: string, stateError?: string) {
+  if (stateError) return stateError;
+  const params = new URLSearchParams(search);
+  const error = params.get('error');
+  if (!error) return '';
+  if (error === 'oauth_not_configured') {
+    const provider = params.get('provider');
+    const label = provider === 'github' ? 'GitHub' : provider === 'google' ? 'Google' : 'OAuth';
+    return `${label} sign-in is not configured yet. Please sign in with email and password.`;
+  }
+  if (error === 'oauth') {
+    return 'OAuth sign-in failed or was cancelled. Please try again.';
+  }
+  return 'Sign-in could not be completed. Please try again.';
+}
+
+const recoverySchema = z.object({
+  email: z.string().trim().email('Enter a valid email address.'),
+});
 
 export default function LoginPage() {
   const location = useLocation();
-  const [showPassword, setShowPassword] = useState(false);
-  const [apiError, setApiError] = useState(location.state?.authError || '');
-  const { login } = useAuth();
+  const locationState = location.state as {
+    authError?: string;
+    from?: string;
+    signOutIncomplete?: boolean;
+  } | null;
+  const [apiError, setApiError] = useState(() =>
+    getInitialAuthError(location.search, locationState?.authError),
+  );
   const navigate = useNavigate();
+  const { login, isAuthenticated, isLoading } = useAuth();
+
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryNotice, setRecoveryNotice] = useState('');
+  const [recoveryDevUrl, setRecoveryDevUrl] = useState('');
+  const [recoveryError, setRecoveryError] = useState('');
+
   const {
     register,
     handleSubmit,
@@ -26,11 +66,24 @@ export default function LoginPage() {
     defaultValues: { email: '', password: '' },
   });
 
+  const recoveryForm = useForm<{ email: string }>({
+    resolver: zodResolver(recoverySchema),
+    defaultValues: { email: '' },
+  });
+
+  if (!isLoading && isAuthenticated) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
   const onSubmit = async (values: LoginInput) => {
+    if (isSubmitting) return;
     setApiError('');
     try {
       await login(values);
-      navigate(location.state?.from || '/dashboard', { replace: true });
+      navigate('/auth/loading', {
+        replace: true,
+        state: { from: locationState?.from || '/dashboard', cancelTo: '/login' },
+      });
     } catch (error) {
       const message =
         (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data
@@ -39,94 +92,168 @@ export default function LoginPage() {
     }
   };
 
+  const onRecoverySubmit = async ({ email }: { email: string }) => {
+    setRecoveryError('');
+    setRecoveryNotice('');
+    setRecoveryDevUrl('');
+    try {
+      const res = await requestPasswordReset(email);
+      setRecoveryNotice(
+        res?.message || 'If an account with that email exists, a password reset link has been sent.',
+      );
+      if (res?.devResetUrl) {
+        setRecoveryDevUrl(res.devResetUrl);
+      }
+    } catch (error) {
+      const message =
+        (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data
+          ?.error?.message;
+      setRecoveryError(message || 'Unable to process password reset right now.');
+    }
+  };
+
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-app-bg px-4 py-10">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-app-bg px-4 py-8">
+      <Link to="/" className="text-base font-bold tracking-tight text-accent">
+        CodeONE
+      </Link>
       <section className="w-full max-w-md space-y-6 rounded-xl border border-app-border bg-app-card p-6 shadow-card sm:p-8">
-        <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-5">
-          <Link to="/" className="text-base font-bold tracking-tight text-accent">
-            CodeONE
-          </Link>
-          <div className="space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">Welcome back</h1>
-            <p className="text-sm text-ink-secondary">Sign in to continue your practice workspace.</p>
-          </div>
+        <header className="space-y-2 text-center">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Welcome back</h1>
+          <p className="text-sm text-ink-secondary">Sign in to continue your practice workspace.</p>
         </header>
 
-        {location.state?.signOutIncomplete && (
-          <Alert variant="destructive">
-            <AlertTitle>Sign-out could not be confirmed</AlertTitle>
-            <AlertDescription>
-              Your local session was cleared, but the server did not confirm sign-out.
-            </AlertDescription>
-          </Alert>
+        {locationState?.signOutIncomplete && (
+          <FormError
+            title="Sign-out could not be confirmed"
+            message="Your local session was cleared, but the server did not confirm sign-out."
+          />
         )}
 
-        {apiError && (
-          <Alert variant="destructive">
-            <AlertTitle>Sign-in failed</AlertTitle>
-            <AlertDescription>{apiError}</AlertDescription>
-          </Alert>
-        )}
+        <FormError title="Sign-in failed" message={apiError} />
 
         <OAuthButtons />
-        <div className="flex items-center gap-3 text-xs text-ink-secondary">
-          <span aria-hidden className="h-px flex-1 bg-app-border" />
-          or continue with email
-          <span aria-hidden className="h-px flex-1 bg-app-border" />
-        </div>
+        <Divider text="or continue with email" />
 
-        <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              aria-invalid={Boolean(errors.email)}
-              {...register('email')}
+        <form className="space-y-3.5" onSubmit={handleSubmit(onSubmit)} noValidate>
+          <FormInput
+            id="email"
+            label="Email address"
+            type="email"
+            autoComplete="email"
+            error={errors.email?.message}
+            {...register('email')}
+          />
+
+          <div className="space-y-1.5">
+            <PasswordInput
+              id="password"
+              label="Password"
+              autoComplete="current-password"
+              error={errors.password?.message}
+              {...register('password')}
             />
-            {errors.email?.message && (
-              <p className="text-sm text-red-600" role="alert">{errors.email.message}</p>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
-            <div className="relative">
-              <Input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                aria-invalid={Boolean(errors.password)}
-                className="pr-10"
-                {...register('password')}
-              />
+            <div className="flex justify-end">
               <button
                 type="button"
-                className="absolute inset-y-0 right-0 flex items-center px-3 text-ink-muted hover:text-ink"
-                onClick={() => setShowPassword((visible) => !visible)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => {
+                  setRecoveryNotice('');
+                  setRecoveryOpen(true);
+                }}
+                className="text-xs font-medium text-[#0875DF] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0875DF] rounded"
               >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                Forgot password?
               </button>
             </div>
-            {errors.password?.message && (
-              <p className="text-sm text-red-600" role="alert">{errors.password.message}</p>
-            )}
           </div>
 
-          <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
-            {isSubmitting && <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />}
-            {isSubmitting ? 'Signing in…' : 'Sign in'}
-          </Button>
+          <PrimaryButton
+            type="submit"
+            isLoading={isSubmitting}
+            icon={<LogIn className="h-4 w-4" aria-hidden="true" />}
+          >
+            Sign in
+          </PrimaryButton>
         </form>
       </section>
-      <p className="flex flex-wrap items-center justify-center gap-2 text-sm text-ink-secondary">
-        New to CodeONE?{' '}
-        <Link className="rounded-md border border-app-border bg-app-card px-3 py-2 font-medium text-accent hover:bg-app-hover" to="/register">
+
+      <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs text-[#586575]">
+        <span>New to CodeONE?</span>
+        <Link
+          to="/signup"
+          className="inline-flex h-8 items-center justify-center rounded-lg border border-[#CBDCE8] bg-[#EFF7FD] px-3.5 text-xs font-medium text-[#172333] transition-colors hover:bg-[#E2F0FB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0875DF]"
+        >
           Create an account
         </Link>
-      </p>
+      </div>
+
+      <AuthFooter text="Authentication flows are represented for product planning. OAuth and password delivery require implementation." />
+
+      {recoveryOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="recovery-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#172333]/40 px-4"
+        >
+          <AuthCard className="space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="recovery-title" className="text-lg font-bold text-[#172333]">
+                  Reset your password
+                </h2>
+                <p className="text-xs text-[#586575]">
+                  Enter your account email to request a password reset link.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close password recovery"
+                onClick={() => setRecoveryOpen(false)}
+                className="rounded p-1 text-[#586575] hover:text-[#172333] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0875DF]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {recoveryError && <FormError message={recoveryError} />}
+
+            {recoveryNotice && (
+              <div role="status" className="space-y-1.5 rounded-lg border border-[#CBDCE8] bg-[#EFF7FD] p-3 text-xs text-[#172333]">
+                <p>{recoveryNotice}</p>
+                {recoveryDevUrl && (
+                  <a
+                    href={recoveryDevUrl}
+                    className="inline-block font-semibold text-[#0875DF] underline"
+                  >
+                    Open password reset link (local dev preview)
+                  </a>
+                )}
+              </div>
+            )}
+
+            <form
+              onSubmit={recoveryForm.handleSubmit(onRecoverySubmit)}
+              className="space-y-3"
+              noValidate
+            >
+              <FormInput
+                id="recovery-email"
+                label="Email address"
+                type="email"
+                error={recoveryForm.formState.errors.email?.message}
+                {...recoveryForm.register('email')}
+              />
+              <div className="grid gap-2 sm:grid-cols-2">
+                <SecondaryButton onClick={() => setRecoveryOpen(false)}>Close</SecondaryButton>
+                <PrimaryButton type="submit" isLoading={recoveryForm.formState.isSubmitting}>
+                  Send reset link
+                </PrimaryButton>
+              </div>
+            </form>
+          </AuthCard>
+        </div>
+      )}
     </main>
   );
 }

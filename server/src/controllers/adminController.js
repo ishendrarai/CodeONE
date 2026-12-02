@@ -112,6 +112,26 @@ async function listAuditLogs(req, res, next) {
       }),
       prisma.auditLog.count({ where }),
     ]);
+
+    await logAuditEvent({
+      userId: req.user.id,
+      action: 'ADMIN_AUDIT_LOG_VIEW',
+      status: 'success',
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+      metadata: {
+        actorRole: req.user.role,
+        resourceType: 'audit_log',
+        page,
+        limit,
+        filters: {
+          ...(req.query.action ? { action: req.query.action } : {}),
+          ...(req.query.status ? { status: req.query.status } : {}),
+          ...(req.query.userId ? { userId: req.query.userId } : {}),
+        },
+      },
+    });
+
     return res.status(200).json({
       success: true,
       data: { logs, pagination: { page, limit, total, pages: Math.ceil(total / limit) } },
