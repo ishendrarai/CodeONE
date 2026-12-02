@@ -1,7 +1,7 @@
-/**
+﻿/**
  * src/services/problemService.js
  * Layer: Services / Domain Logic
- * Responsibility: Handles problem catalogue queries, multi-tag filtering,
+ * Responsibility: Handles problem catalogue queries, multi-tag AND filtering,
  *                 and user problem state updates (status, notes, bookmarks).
  * Interaction: Invoked by problemController and userProblemController.
  */

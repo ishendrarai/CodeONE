@@ -1,8 +1,14 @@
+jest.mock('../../../src/services/auditService', () => ({
+  logAuditEvent: jest.fn(),
+  logSecurityEvent: jest.fn(),
+}));
+
 const request = require('supertest');
 const app = require('../../../src/app');
 const prisma = require('../../../src/config/database');
 const { signAccessToken } = require('../../../src/utils/jwt');
 const userService = require('../../../src/services/userService');
+const { logSecurityEvent } = require('../../../src/services/auditService');
 const bootstrap = require('../../../src/server');
 const requestLogger = require('../../../src/middleware/logger');
 
@@ -153,6 +159,10 @@ describe('P1 Health & User Profile APIs', () => {
         },
       })
     );
+    expect(logSecurityEvent).toHaveBeenCalledWith(expect.objectContaining({
+      actorUserId: 'user-123',
+      action: 'USER_SETTINGS_UPDATED',
+    }));
   });
 
   test('userService.updateUserSettings rejects empty payload with 400 VALIDATION_ERROR', async () => {

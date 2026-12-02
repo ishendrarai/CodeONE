@@ -397,7 +397,7 @@ export default function Problems() {
                     <td className="py-3 px-4 text-right">
                       <button
                         type="button"
-                        onClick={() => openNotes(p)}
+                        onClick={() => openNotesDrawer(p)}
                         className="inline-flex items-center gap-1 text-[11px] text-ink-secondary hover:text-ink px-2 py-1 rounded hover:bg-app-hover border border-transparent hover:border-app-border"
                       >
                         <FileText size={12} className={p.notes ? 'text-accent' : 'text-ink-muted'} />

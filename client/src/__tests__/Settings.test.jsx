@@ -17,13 +17,23 @@ const profile = {
   id: 'local-user',
   name: 'Sample User',
   email: 'test@example.com',
-  settings: { timezone: 'Asia/Kolkata', profileVisibility: 'private', practiceActivityVisibility: 'public' },
+  settings: {
+    timezone: 'Asia/Kolkata',
+    privacy: { profileVisibility: 'private', showRatings: true, showSolvedHistory: false, showPlatformHandles: true },
+    notifications: { emailContestReminders: true, emailWeeklyDigest: false, inAppContestReminders: true, inAppStreakAlerts: false, inAppGoalUpdates: true },
+  },
 };
 const response = (data) => ({ data: { data } });
 
 function showSettings() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  vi.spyOn(api, 'get').mockResolvedValue(response(profile));
+  vi.spyOn(api, 'get').mockImplementation((path) => {
+    if (path === '/users/me/sessions') return Promise.resolve(response({ sessions: [] }));
+    if (path === '/users/me/security-activity') {
+      return Promise.resolve(response({ logs: [], pagination: { page: 1, limit: 20, total: 0, pages: 0 } }));
+    }
+    return Promise.resolve(response(profile));
+  });
   return {
     user: userEvent.setup(),
     ...render(
@@ -109,22 +119,78 @@ describe('account settings', () => {
     expect(screen.getByRole('button', { name: 'Save timezone' })).toBeEnabled();
   });
 
-  it('loads and saves the visibility preferences without sending unrelated settings', async () => {
+  it('loads and saves privacy controls without sending unrelated settings', async () => {
     const { user } = showSettings();
     const patch = vi.spyOn(api, 'patch').mockResolvedValue(response({
-      ...profile, settings: { ...profile.settings, profileVisibility: 'public' },
+      ...profile,
+      settings: {
+        ...profile.settings,
+        privacy: { ...profile.settings.privacy, profileVisibility: 'public' },
+      },
     }));
     const visibility = await screen.findByLabelText('Profile visibility');
 
     expect(visibility).toHaveValue('private');
-    expect(screen.getByLabelText('Practice activity visibility')).toHaveValue('public');
+    expect(screen.getByLabelText('Show ratings')).toBeChecked();
+    expect(screen.getByLabelText('Show solved history')).not.toBeChecked();
     await user.selectOptions(visibility, 'public');
-    await user.click(screen.getByRole('button', { name: 'Save privacy preferences' }));
+    await user.click(screen.getByRole('button', { name: 'Save privacy controls' }));
 
     expect(patch).toHaveBeenCalledWith('/users/me', {
-      settings: { profileVisibility: 'public', practiceActivityVisibility: 'public' },
+      settings: {
+        privacy: {
+          profileVisibility: 'public',
+          showRatings: true,
+          showSolvedHistory: false,
+          showPlatformHandles: true,
+        },
+      },
     });
-    expect(await screen.findByText('Privacy preferences saved.')).toBeVisible();
+    expect(await screen.findByText('Privacy Controls saved.')).toBeVisible();
+  });
+
+  it('saves notification preferences as nested boolean settings', async () => {
+    const { user } = showSettings();
+    const patch = vi.spyOn(api, 'patch').mockResolvedValue(response(profile));
+    const emailDigest = await screen.findByLabelText('Email weekly digest');
+
+    expect(emailDigest).not.toBeChecked();
+    await user.click(emailDigest);
+    await user.click(screen.getByRole('button', { name: 'Save notification preferences' }));
+
+    expect(patch).toHaveBeenCalledWith('/users/me', {
+      settings: {
+        notifications: {
+          emailContestReminders: true,
+          emailWeeklyDigest: true,
+          inAppContestReminders: true,
+          inAppStreakAlerts: false,
+          inAppGoalUpdates: true,
+        },
+      },
+    });
+    expect(await screen.findByText('Notification Toggles saved.')).toBeVisible();
+  });
+
+  it('requires DELETE confirmation before sending an account deletion request', async () => {
+    const { user } = showSettings();
+    const remove = vi.spyOn(api, 'delete').mockResolvedValue({ data: { success: true } });
+
+    await user.click(screen.getByRole('button', { name: 'Delete account' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete your account?' });
+    const confirmInput = screen.getByLabelText('Type DELETE to confirm');
+    const confirmButton = screen.getByRole('button', { name: 'Permanently delete' });
+
+    expect(confirmButton).toBeDisabled();
+    await user.type(confirmInput, 'DELETE');
+    expect(confirmButton).toBeEnabled();
+    await user.click(confirmButton);
+
+    expect(remove).toHaveBeenCalledWith('/users/me', {
+      data: { confirmText: 'DELETE', password: undefined },
+    });
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeVisible();
+    expect(dialog).not.toBeInTheDocument();
   });
 
   it('auto-detects the browser timezone into the Account timezone field', async () => {

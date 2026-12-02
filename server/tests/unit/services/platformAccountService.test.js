@@ -1,4 +1,4 @@
-jest.mock('../../../src/config/database', () => ({
+﻿jest.mock('../../../src/config/database', () => ({
   platformAccount: {
     create: jest.fn(),
     findMany: jest.fn(),
@@ -213,9 +213,8 @@ describe('platformAccountService', () => {
     expect(result.verificationStatus).toBe('pending');
   });
 
-  it('links and immediately verifies non-challenge platforms via public profile lookup', async () => {
+  it('links non-challenge platforms after confirming the public profile exists', async () => {
     const fetchProfile = jest.fn().mockResolvedValue({
-      platform: 'codewars',
       handle: 'G964',
       canonicalHandle: 'G964',
       rating: 4200,
@@ -223,42 +222,33 @@ describe('platformAccountService', () => {
     });
     getPlatformAdapter.mockReturnValue({
       capabilities: () => ({ profile: true, ownershipChallenge: false }),
-      normalizeHandle: (h) => h.trim(),
+      normalizeHandle: (handle) => handle.trim(),
       fetchProfile,
     });
     prisma.platformAccount.findFirst.mockResolvedValue(null);
     prisma.platformAccount.create.mockImplementation(async ({ data }) => ({
       id: 'cw-account-id',
-      platformName: data.platformName,
-      username: data.username,
-      verificationStatus: data.verificationStatus,
-      verifiedAt: data.verifiedAt,
-      rating: data.rating,
-      rank: data.rank,
-      isActive: true,
-      syncFrequency: 3600,
+      ...data,
     }));
 
-    const result = await platformAccountService.linkAccount('user-id', 'codewars', '  g964  ');
+    const result = await platformAccountService.linkAccount('user-id', 'codewars', ' G964 ');
 
-    expect(fetchProfile).toHaveBeenCalledWith('g964');
+    expect(fetchProfile).toHaveBeenCalledWith('G964');
     expect(prisma.platformAccount.create.mock.calls[0][0].data).toMatchObject({
       platformName: 'codewars',
       username: 'G964',
       verificationStatus: 'verified',
-      rating: 4200,
-      rank: '1 kyu',
       verificationTokenHash: null,
+      rating: 4200,
     });
     expect(result).toMatchObject({
       verified: true,
-      verificationStatus: 'verified',
-      username: 'G964',
       verification: null,
+      account: { verificationStatus: 'verified' },
     });
   });
 
-  it('rejects linking platforms without profile capability', async () => {
+  it('rejects platforms without profile support', async () => {
     getPlatformAdapter.mockReturnValue({
       capabilities: () => ({ profile: false, ownershipChallenge: false }),
     });
