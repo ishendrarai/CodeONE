@@ -43,12 +43,8 @@ function requireOAuthConfiguration(provider) {
 router.post('/signup', authLimiter, validate(registerSchema), authController.signup);
 router.post('/register', authLimiter, validate(registerSchema), authController.register);
 router.post('/login', authLimiter, validate(loginSchema), authController.login);
-<<<<<<< Updated upstream
 router.post('/refresh', refreshLimiter, authController.refresh);
 router.post('/logout', refreshLimiter, authController.logout);
-=======
-router.post('/refresh', authLimiter, authController.refresh);
-router.post('/logout', authLimiter, authController.logout);
 router.post(
   '/forgot-password',
   authLimiter,
@@ -70,7 +66,6 @@ router.post(
   ),
   authController.resetPassword
 );
->>>>>>> Stashed changes
 
 router.get(
   '/google',

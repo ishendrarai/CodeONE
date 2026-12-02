@@ -20,7 +20,10 @@ import { useAuth } from '../context/AuthContext';
 import { requestPasswordReset } from '../services/authService';
 import { loginSchema, type LoginInput } from '../schemas/auth.schema';
 
-<<<<<<< Updated upstream
+const recoverySchema = z.object({
+  email: z.string().trim().email('Enter a valid email address.'),
+});
+
 function getInitialAuthError(search: string, stateError?: string) {
   if (stateError) return stateError;
   const params = new URLSearchParams(search);
@@ -39,19 +42,6 @@ function getInitialAuthError(search: string, stateError?: string) {
 
 export default function LoginPage() {
   const location = useLocation();
-  const [showPassword, setShowPassword] = useState(false);
-  const [apiError, setApiError] = useState(() =>
-    getInitialAuthError(location.search, location.state?.authError),
-  );
-  const { login } = useAuth();
-=======
-const recoverySchema = z.object({
-  email: z.string().trim().email('Enter a valid email address.'),
-});
-
-export default function LoginPage() {
-  const location = useLocation();
->>>>>>> Stashed changes
   const navigate = useNavigate();
   const { login, isAuthenticated, isLoading } = useAuth();
   const locationState = location.state as {
@@ -60,7 +50,9 @@ export default function LoginPage() {
     signOutIncomplete?: boolean;
   } | null;
 
-  const [apiError, setApiError] = useState(locationState?.authError || '');
+  const [apiError, setApiError] = useState(() =>
+    getInitialAuthError(location.search, location.state?.authError),
+  );
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [recoveryNotice, setRecoveryNotice] = useState('');
   const [recoveryDevUrl, setRecoveryDevUrl] = useState('');
@@ -122,17 +114,10 @@ export default function LoginPage() {
   };
 
   return (
-<<<<<<< Updated upstream
     <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-app-bg px-4 py-8">
       <Link to="/" className="text-base font-bold tracking-tight text-accent">
         CodeONE
       </Link>
-      <section className="w-full max-w-md space-y-6 rounded-xl border border-app-border bg-app-card p-6 shadow-card sm:p-8">
-        <header className="space-y-2 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Welcome back</h1>
-          <p className="text-sm text-ink-secondary">Sign in to continue your practice workspace.</p>
-=======
-    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-[#EFF8FF] px-4 py-10">
       <AuthCard className="space-y-5">
         <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-5">
           <BrandLogo size="md" className="mt-1 shrink-0" />
@@ -140,7 +125,6 @@ export default function LoginPage() {
             <h1 className="text-[22px] font-bold tracking-tight text-[#172333]">Welcome back</h1>
             <p className="text-sm text-[#586575]">Sign in to continue your practice workspace.</p>
           </div>
->>>>>>> Stashed changes
         </header>
 
         {locationState?.signOutIncomplete && (

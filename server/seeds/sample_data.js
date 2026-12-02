@@ -8,38 +8,8 @@
 
 const { PrismaClient } = require('@prisma/client');
 const { hashPassword } = require('../src/utils/password');
-<<<<<<< Updated upstream
 
-=======
->>>>>>> Stashed changes
 const prisma = new PrismaClient();
-
-const TEST_USERS = [
-  {
-    name: 'Test User',
-    email: 'user@codeone.dev',
-    role: 'USER',
-    timezone: 'Asia/Kolkata',
-  },
-  {
-    name: 'Test Moderator',
-    email: 'moderator@codeone.dev',
-    role: 'MODERATOR',
-    timezone: 'UTC',
-  },
-  {
-    name: 'Test Admin',
-    email: 'admin@codeone.dev',
-    role: 'ADMIN',
-    timezone: 'UTC',
-  },
-  {
-    name: 'Test Auditor',
-    email: 'auditor@codeone.dev',
-    role: 'AUDITOR',
-    timezone: 'UTC',
-  },
-];
 
 const ALGORITHMIC_TAGS = [
   { name: 'array', category: 'Data Structures' },
@@ -112,37 +82,20 @@ async function seed() {
       });
     }
 
-<<<<<<< Updated upstream
     // 2. Seed Test Users across all 4 RBAC roles (idempotent)
     console.log(`Seeding ${TEST_USERS.length} test users...`);
     const defaultPasswordHash = await hashPassword('CodeONE@Test123');
-=======
-    // 2. Seed Idempotent 4-Role Test Users
-    console.log(`Seeding ${TEST_USERS.length} test users...`);
-    const defaultPasswordHash = await hashPassword('CodeOneTest123!');
->>>>>>> Stashed changes
     for (const user of TEST_USERS) {
       await prisma.user.upsert({
         where: { email: user.email },
         update: {
           name: user.name,
           role: user.role,
-<<<<<<< Updated upstream
           emailVerified: user.emailVerified,
         },
         create: {
           ...user,
           passwordHash: defaultPasswordHash,
-=======
-        },
-        create: {
-          name: user.name,
-          email: user.email,
-          passwordHash: defaultPasswordHash,
-          role: user.role,
-          emailVerified: true,
-          settings: { timezone: user.timezone },
->>>>>>> Stashed changes
         },
       });
     }

@@ -126,7 +126,6 @@ describe('authentication module (Login, SignUp, AuthLoading)', () => {
           name: 'Astha Goswami',
           email: 'astha@example.com',
           password: 'StrongPass123!',
-          confirmPassword: 'StrongPass123!',
         }),
       );
     });
@@ -188,11 +187,13 @@ describe('authentication module (Login, SignUp, AuthLoading)', () => {
       </MemoryRouter>,
     );
 
-    await user.type(screen.getByLabelText('Name'), 'Astha Goswami');
-    await user.type(screen.getByLabelText('Email'), 'astha@example.com');
-    await user.type(screen.getByLabelText('Username / handle'), 'astha_01');
+    await user.type(screen.getByLabelText('Full name'), 'Astha Goswami');
+    await user.type(screen.getByLabelText('Email address'), 'astha@example.com');
     await user.type(screen.getByLabelText('Password'), 'StrongPass123!');
     await user.type(screen.getByLabelText('Confirm password'), 'StrongPass123!');
+    await user.click(
+      screen.getByLabelText('I understand this workspace currently uses representative data'),
+    );
     await user.click(screen.getByRole('button', { name: 'Create account' }));
 
     expect(await screen.findByText('An account with this email already exists.')).toBeTruthy();
