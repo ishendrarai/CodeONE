@@ -36,6 +36,8 @@ function authHeader(userId = USER_A) {
 describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-accounts)', () => {
   beforeEach(() => {
     jest.spyOn(prisma.auditLog, 'create').mockResolvedValue({});
+    jest.spyOn(prisma.platformAccount, 'findFirst').mockResolvedValue(null);
+    jest.spyOn(prisma.platformAccount, 'updateMany').mockResolvedValue({ count: 1 });
   });
 
   afterEach(() => {
@@ -134,8 +136,10 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       })
     );
     expect(res.body.data.account.verificationStatus).toBe('unverified');
-    expect(res.body.data.account.verificationToken).toBeUndefined();
-    expect(res.body.data.verification.challengeCode).toMatch(/^CODEONE-VERIFY-[0-9A-F]{12}$/);
+    expect(res.body.data.account.verificationTokenHash).toBeUndefined();
+    expect(res.body.data.verificationCode).toMatch(/^[a-f0-9]{24}$/);
+    expect(createSpy.mock.calls[0][0].data.verificationTokenHash).not.toBe(res.body.data.verificationCode);
+    expect(res.body.data.verification.challengeCode).toBe(res.body.data.verificationCode);
     expect(res.body.data.verification.instructions).toContain('Never share passwords or cookies');
   });
 
@@ -146,7 +150,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       platformName: 'codeforces',
       username: 'benq',
       verificationStatus: 'unverified',
-      verificationTokenHash: hashChallenge('CODEONE-VERIFY-OLD000000000'),
+      verificationTokenHash: hashChallenge('old-code'),
       verificationExpiresAt: new Date(Date.now() + 60000),
       verifiedAt: null,
       rating: null,
@@ -174,7 +178,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.data.account.verificationStatus).toBe('pending');
-    expect(res.body.data.verification.challengeCode).toMatch(/^CODEONE-VERIFY-[0-9A-F]{12}$/);
+    expect(res.body.data.verification.challengeCode).toMatch(/^[a-f0-9]{24}$/);
     expect(updateSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: ACCOUNT_ID },
@@ -254,7 +258,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
     );
   });
 
-  test('6. Confirmation with empty body uses persisted DB verificationToken across requests', async () => {
+  test('6. Empty verification request issues a new challenge', async () => {
     const activeToken = 'CODEONE-VERIFY-DB1122334455';
     jest.spyOn(prisma.platformAccount, 'findUnique').mockResolvedValue({
       id: ACCOUNT_ID,
@@ -269,30 +273,12 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       rank: null,
     });
 
-    const verifyMock = jest.fn().mockResolvedValue({
-      verified: true,
-      canonicalHandle: 'tourist',
-      profileSnapshot: { rating: 3700, rank: 'legendary grandmaster' },
-    });
-
-    jest.spyOn(adapterRegistry, 'getAdapter').mockReturnValue({
-      verifyOwnership: verifyMock,
-      fetchProfile: jest.fn().mockResolvedValue({
-        canonicalHandle: 'tourist',
-        rating: 3700,
-        rank: 'legendary grandmaster',
-      }),
-    });
-
-    jest.spyOn(prisma.platformAccount, 'update').mockResolvedValue({
+    const updateSpy = jest.spyOn(prisma.platformAccount, 'update').mockResolvedValue({
       id: ACCOUNT_ID,
       userId: USER_A,
       platformName: 'codeforces',
       username: 'tourist',
-      verificationStatus: 'verified',
-      verifiedAt: new Date().toISOString(),
-      rating: 3700,
-      rank: 'legendary grandmaster',
+      verificationStatus: 'pending',
     });
 
     const res = await request(app)
@@ -301,8 +287,12 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       .send({});
 
     expect(res.status).toBe(200);
-    expect(res.body.data.verification.challengeCode).toMatch(/^CODEONE-VERIFY-[0-9A-F]{12}$/);
-    expect(verifyMock).not.toHaveBeenCalled();
+    expect(res.body.data.verificationCode).toMatch(/^[a-f0-9]{24}$/);
+    expect(updateSpy).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        verificationTokenHash: hashChallenge(res.body.data.verificationCode),
+      }),
+    }));
   });
 
   test('7. Incorrect verification code is rejected with 400', async () => {
@@ -358,7 +348,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
     );
   });
 
-  test('9. Expired verification code clears DB token, marks failed, and rejects with 410', async () => {
+  test('9. Expired verification code clears DB token, resets to unverified, and rejects with 409', async () => {
     const expiredToken = 'CODEONE-VERIFY-EXPIRED12345';
     jest.spyOn(prisma.platformAccount, 'findUnique').mockResolvedValue({
       id: ACCOUNT_ID,
@@ -377,12 +367,12 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       .set('Authorization', authHeader(USER_A))
       .send({ verificationCode: expiredToken });
 
-    expect(verifyRes.status).toBe(410);
+    expect(verifyRes.status).toBe(409);
     expect(verifyRes.body.error.message).toMatch(/expired/i);
     expect(updateSpy).toHaveBeenCalledWith({
       where: { id: ACCOUNT_ID },
       data: {
-        verificationStatus: 'failed',
+        verificationStatus: 'unverified',
         verificationTokenHash: null,
         verificationExpiresAt: null,
       },
@@ -508,7 +498,7 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
       verificationExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
       verifiedAt: null,
     });
-    const updateSpy = jest.spyOn(prisma.platformAccount, 'update').mockResolvedValue({});
+    const updateManySpy = jest.spyOn(prisma.platformAccount, 'updateMany').mockResolvedValue({ count: 1 });
 
     jest.spyOn(adapterRegistry, 'getAdapter').mockReturnValue({
       verifyOwnership: jest.fn().mockRejectedValue(new SourceUnavailableError('codeforces')),
@@ -521,7 +511,14 @@ describe('P1 Platform Account Linking & Verification APIs (/api/v1/platform-acco
 
     expect(verifyRes.status).toBe(503);
     expect(verifyRes.body.error.code).toBe('SOURCE_UNAVAILABLE');
-    expect(updateSpy).not.toHaveBeenCalled();
+    expect(updateManySpy).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        verificationTokenHash: null,
+      }),
+      data: expect.objectContaining({
+        verificationTokenHash: hashChallenge(activeToken),
+      }),
+    }));
   });
 
   test('15. GET /api/v1/platform-accounts returns linked accounts for authenticated user', async () => {

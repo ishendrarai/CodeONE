@@ -94,7 +94,7 @@ export default function Contests() {
 
       {/* Featured Next Contest Countdown Banner */}
       {nextUpcoming && (
-        <Card className="p-6 bg-gradient-to-r from-blue-50/50 via-white to-white border-accent-border">
+        <Card className="p-6 bg-gradient-to-r from-accent-subtle/50 to-app-card border-accent-border">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <Badge variant="accent" size="xs">

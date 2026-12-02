@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import OAuthButtons from '../components/auth/OAuthButtons';
@@ -40,15 +40,26 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-app-bg px-4 py-10">
-      <section className="w-full max-w-md space-y-6 rounded-xl border border-app-border bg-white p-6 shadow-card sm:p-8">
-        <header className="space-y-2 text-center">
-          <Link to="/" className="text-sm font-bold tracking-tight text-ink">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-app-bg px-4 py-10">
+      <section className="w-full max-w-md space-y-6 rounded-xl border border-app-border bg-app-card p-6 shadow-card sm:p-8">
+        <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-5">
+          <Link to="/" className="text-base font-bold tracking-tight text-accent">
             CodeONE
           </Link>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Welcome back</h1>
-          <p className="text-sm text-ink-secondary">Sign in to your CodeONE account.</p>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">Welcome back</h1>
+            <p className="text-sm text-ink-secondary">Sign in to continue your practice workspace.</p>
+          </div>
         </header>
+
+        {location.state?.signOutIncomplete && (
+          <Alert variant="destructive">
+            <AlertTitle>Sign-out could not be confirmed</AlertTitle>
+            <AlertDescription>
+              Your local session was cleared, but the server did not confirm sign-out.
+            </AlertDescription>
+          </Alert>
+        )}
 
         {apiError && (
           <Alert variant="destructive">
@@ -56,6 +67,13 @@ export default function LoginPage() {
             <AlertDescription>{apiError}</AlertDescription>
           </Alert>
         )}
+
+        <OAuthButtons />
+        <div className="flex items-center gap-3 text-xs text-ink-secondary">
+          <span aria-hidden className="h-px flex-1 bg-app-border" />
+          or continue with email
+          <span aria-hidden className="h-px flex-1 bg-app-border" />
+        </div>
 
         <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
           <div className="space-y-2">
@@ -97,29 +115,18 @@ export default function LoginPage() {
             )}
           </div>
 
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {isSubmitting && <LoaderCircle aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />}
+          <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
+            {isSubmitting && <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />}
             {isSubmitting ? 'Signing in…' : 'Sign in'}
           </Button>
         </form>
-
-        <div className="relative">
-          <div className="absolute inset-0 flex items-center" aria-hidden="true">
-            <span className="w-full border-t border-app-border" />
-          </div>
-          <div className="relative flex justify-center">
-            <span className="bg-white px-2 text-xs text-ink-muted">Or continue with</span>
-          </div>
-        </div>
-
-        <OAuthButtons />
-        <p className="text-center text-sm text-ink-secondary">
-          New to CodeONE?{' '}
-          <Link className="font-medium text-accent hover:underline" to="/register">
-            Create an account
-          </Link>
-        </p>
       </section>
+      <p className="flex flex-wrap items-center justify-center gap-2 text-sm text-ink-secondary">
+        New to CodeONE?{' '}
+        <Link className="rounded-md border border-app-border bg-app-card px-3 py-2 font-medium text-accent hover:bg-app-hover" to="/register">
+          Create an account
+        </Link>
+      </p>
     </main>
   );
 }

@@ -2,7 +2,7 @@ import { forwardRef, type ButtonHTMLAttributes } from 'react';
 import { cn } from '../../lib/utils';
 
 const variants = {
-  default: 'bg-ink text-white hover:bg-black',
+  default: 'bg-accent-action text-white hover:bg-accent-hover',
   destructive: 'bg-verdict-wa text-white hover:bg-red-700',
   outline: 'border border-app-border bg-white hover:bg-app-hover',
   secondary: 'bg-app-hover text-ink hover:bg-app-border',

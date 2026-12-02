@@ -92,6 +92,14 @@ const goalSchema = Joi.object({
   endDate: Joi.date().iso().min(Joi.ref('startDate')).required(),
 });
 
+const goalUpdateSchema = Joi.object({
+  type: Joi.string().valid('daily', 'weekly', 'monthly'),
+  target: Joi.number().integer().positive(),
+  current: Joi.number().integer().min(0),
+  startDate: Joi.date().iso(),
+  endDate: Joi.date().iso(),
+}).min(1);
+
 const userProfileUpdateSchema = Joi.object({
   name: Joi.string().trim().min(1).max(100),
   avatarUrl: Joi.string().uri().allow(null, ''),
@@ -111,5 +119,6 @@ module.exports = {
   syncLogsQuerySchema,
   userProblemUpdateSchema,
   goalSchema,
+  goalUpdateSchema,
   userProfileUpdateSchema,
 };

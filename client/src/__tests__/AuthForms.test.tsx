@@ -30,7 +30,7 @@ describe('authentication forms', () => {
   it('shows login schema errors and does not submit invalid values', async () => {
     const user = userEvent.setup();
     render(
-      <MemoryRouter>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <LoginPage />
       </MemoryRouter>,
     );
@@ -45,7 +45,7 @@ describe('authentication forms', () => {
   it('calls login with validated values', async () => {
     const user = userEvent.setup();
     render(
-      <MemoryRouter>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <LoginPage />
       </MemoryRouter>,
     );
@@ -65,7 +65,7 @@ describe('authentication forms', () => {
   it('shows registration schema errors and does not submit invalid values', async () => {
     const user = userEvent.setup();
     render(
-      <MemoryRouter>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <RegisterPage />
       </MemoryRouter>,
     );
@@ -80,7 +80,7 @@ describe('authentication forms', () => {
   it('calls register with valid form data and the detected timezone', async () => {
     const user = userEvent.setup();
     render(
-      <MemoryRouter>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <RegisterPage />
       </MemoryRouter>,
     );

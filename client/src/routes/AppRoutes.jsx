@@ -2,6 +2,7 @@ import React, { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import AppShell from '../components/AppShell';
 import ProtectedRoute from '../components/ProtectedRoute';
+import AuthStatus from '../components/auth/AuthStatus';
 
 const Landing = lazy(() => import('../pages/Landing'));
 const LoginPage = lazy(() => import('../pages/LoginPage'));
@@ -19,13 +20,7 @@ const PublicProfile = lazy(() => import('../pages/PublicProfile'));
 
 export default function AppRoutes() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-[#FAFAF8]">
-          <div className="w-5 h-5 border-2 border-ink border-t-transparent rounded-full animate-spin" />
-        </div>
-      }
-    >
+    <Suspense fallback={<AuthStatus title="Loading CodeONE" />}>
       <Routes>
         {/* Public Landing & Marketing */}
         <Route path="/" element={<Landing />} />
@@ -33,7 +28,6 @@ export default function AppRoutes() {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/signup" element={<Navigate to="/register" replace />} />
         <Route path="/auth/callback" element={<OAuthCallbackPage />} />
-        <Route path="/onboarding" element={<Onboarding />} />
 
         {/* Public Shareable Profile Card */}
         <Route path="/u/:handle" element={<PublicProfile />} />
@@ -42,6 +36,7 @@ export default function AppRoutes() {
         {/* Authenticated Workspace App Shell */}
         <Route element={<ProtectedRoute />}>
           <Route element={<AppShell />}>
+            <Route path="/onboarding" element={<Onboarding />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/problems" element={<Problems />} />
             <Route path="/analytics" element={<Analytics />} />
