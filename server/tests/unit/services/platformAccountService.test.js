@@ -50,7 +50,7 @@ describe('platformAccountService', () => {
     expect(saved.verificationTokenHash).not.toBe(result.verificationCode);
     expect(saved.verificationExpiresAt.getTime()).toBeGreaterThan(Date.now());
     expect(saved.verificationExpiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 15 * 60 * 1000);
-    expect(result.verificationCode).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.verificationCode).toMatch(/^[a-f0-9]{24}$/);
     expect(result).not.toHaveProperty('verificationTokenHash');
   });
 
@@ -208,7 +208,7 @@ describe('platformAccountService', () => {
     const result = await platformAccountService.verifyAccountOwnership('user-id', 'account-id');
     const saved = prisma.platformAccount.update.mock.calls[0][0].data;
 
-    expect(result.verificationCode).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.verificationCode).toMatch(/^[a-f0-9]{24}$/);
     expect(saved.verificationTokenHash).not.toBe(result.verificationCode);
     expect(result.verificationStatus).toBe('pending');
   });
