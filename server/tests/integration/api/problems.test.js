@@ -164,7 +164,11 @@ describe('Phase 4 P0: Problem Library & Personal Notebook APIs', () => {
         where: expect.objectContaining({
           AND: expect.arrayContaining([
             expect.objectContaining({
-              submissions: { some: { platformAccount: { userId } } },
+              OR: expect.arrayContaining([
+                expect.objectContaining({
+                  submissions: { some: { platformAccount: { userId } } },
+                }),
+              ]),
             }),
           ]),
         }),

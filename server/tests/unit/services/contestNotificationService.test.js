@@ -12,10 +12,16 @@ jest.mock('../../../src/config/database', () => ({
   $transaction: jest.fn(),
 }));
 
+jest.mock('axios', () => ({
+  get: jest.fn(),
+  post: jest.fn(),
+}));
+
 jest.mock('../../../src/integrations/adapters', () => ({
   getAdapter: jest.fn(),
 }));
 
+const axios = require('axios');
 const prisma = require('../../../src/config/database');
 const adapterRegistry = require('../../../src/integrations/adapters');
 const contestService = require('../../../src/services/contestService');
@@ -36,12 +42,23 @@ describe('contest and notification services', () => {
       url: 'https://codeforces.com/contest/123',
       source: 'codeforces',
     };
-    adapterRegistry.getAdapter.mockReturnValue({
-      fetchContests: jest.fn().mockResolvedValue([
-        active,
-        { ...active, externalId: 'old', startTime: new Date(Date.now() - 3 * 60 * 60 * 1000), durationSeconds: 60 },
-      ]),
-    });
+    adapterRegistry.getAdapter.mockImplementation((platform) => ({
+      fetchContests: jest.fn().mockResolvedValue(
+        platform === 'codeforces'
+          ? [
+              active,
+              {
+                ...active,
+                externalId: 'old',
+                startTime: new Date(Date.now() - 3 * 60 * 60 * 1000),
+                durationSeconds: 60,
+              },
+            ]
+          : [],
+      ),
+    }));
+    axios.get.mockResolvedValue({ data: {} });
+    axios.post.mockResolvedValue({ data: { data: {} } });
     prisma.contest.upsert.mockResolvedValue(active);
 
     await expect(contestService.refreshContestCalendar()).resolves.toEqual({ ingestedCount: 1 });
