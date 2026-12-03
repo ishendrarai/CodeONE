@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Dashboard from '../../src/pages/Dashboard';
 
@@ -23,6 +23,11 @@ vi.mock('../../src/hooks/useAnalytics', () => ({
       acceptedSubmissions: 14,
       currentStreak: 3,
       longestStreak: 5,
+      platformBreakdown: {
+        codeforces: { solvedCount: 9 },
+        leetcode: { solvedCount: 2 },
+        codechef: { solvedCount: 1 },
+      },
       difficultyBreakdown: { easy: 6, medium: 4, hard: 2 },
       heatmap: [
         { date: '2026-01-01', count: 2, level: 2 },
@@ -61,5 +66,10 @@ describe('Dashboard Page', () => {
     expect(screen.getByText('Yearly Activity Heatmap')).toBeInTheDocument();
     expect(screen.getByText('Difficulty Breakdown')).toBeInTheDocument();
     expect(screen.getByText('dp')).toBeInTheDocument();
+    const platformCards = within(screen.getByRole('region', { name: 'Solved by platform' }));
+    const leetcodeCard = within(platformCards.getByRole('heading', { name: 'LeetCode' }).parentElement);
+    const codechefCard = within(platformCards.getByRole('heading', { name: 'CodeChef' }).parentElement);
+    expect(leetcodeCard.getByText('2')).toBeInTheDocument();
+    expect(codechefCard.getByText('1')).toBeInTheDocument();
   });
 });

@@ -1,20 +1,20 @@
 /**
  * src/services/streakService.js
  * Layer: Services / Domain Logic
- * Responsibility: Calculates timezone-aware global streaks and 365-day contribution heatmaps
- *                 exclusively from immutable submissions.
+ * Responsibility: Calculates timezone-aware global streaks and yearly contribution heatmaps
+ *                 from accepted submissions and dated notebook solves.
  * Interaction: Invoked by analyticsController and analyticsService; utilizes dateHelpers.
  */
 
 const prisma = require('../config/database');
-const { formatDateInTimezone, diffInCalendarDays } = require('../utils/dateHelpers');
+const { createDateFormatter, diffInCalendarDays, isValidTimezone } = require('../utils/dateHelpers');
 
 function isAcceptedVerdict(verdict) {
   const normalized = String(verdict || '').toUpperCase();
   return normalized === 'OK' || normalized === 'AC' || normalized === 'ACCEPTED';
 }
 
-async function getAcceptedDatesForUser(userId, timezone = 'UTC') {
+async function getAcceptedDatesForUser(userId, formatDate, now) {
   const [submissions, solvedUserProblems] = await Promise.all([
     prisma.submission.findMany({
       where: {
@@ -39,25 +39,24 @@ async function getAcceptedDatesForUser(userId, timezone = 'UTC') {
   const acceptedProblemIds = new Set();
 
   for (const sub of submissions) {
-    if (!isAcceptedVerdict(sub.verdict)) continue;
+    if (!isAcceptedVerdict(sub.verdict) || !sub.submittedAt || new Date(sub.submittedAt) > now) continue;
     if (sub.problemId) acceptedProblemIds.add(sub.problemId);
-    const dateKey = formatDateInTimezone(sub.submittedAt, timezone);
+    const dateKey = formatDate(sub.submittedAt);
     dailyCounts.set(dateKey, (dailyCounts.get(dateKey) || 0) + 1);
   }
 
   for (const up of solvedUserProblems || []) {
     if (up.problemId && acceptedProblemIds.has(up.problemId)) continue;
     const solvedDate = up.solvedAt;
-    if (!solvedDate) continue;
-    const dateKey = formatDateInTimezone(solvedDate, timezone);
+    if (!solvedDate || new Date(solvedDate) > now) continue;
+    const dateKey = formatDate(solvedDate);
     dailyCounts.set(dateKey, (dailyCounts.get(dateKey) || 0) + 1);
   }
 
   return dailyCounts;
 }
 
-async function calculateGlobalStreak(userId, timezone = 'UTC') {
-  const dailyCounts = await getAcceptedDatesForUser(userId, timezone);
+function summarizeStreak(dailyCounts, today) {
   const sortedDates = [...dailyCounts.keys()].sort();
   if (sortedDates.length === 0) {
     return {
@@ -79,7 +78,6 @@ async function calculateGlobalStreak(userId, timezone = 'UTC') {
     }
   }
 
-  const today = formatDateInTimezone(new Date(), timezone);
   const lastDate = sortedDates[sortedDates.length - 1];
   const daysSinceLast = diffInCalendarDays(lastDate, today);
 
@@ -103,8 +101,7 @@ async function calculateGlobalStreak(userId, timezone = 'UTC') {
   };
 }
 
-async function getYearlyHeatmap(userId, year = new Date().getFullYear(), timezone = 'UTC') {
-  const dailyCounts = await getAcceptedDatesForUser(userId, timezone);
+function buildYearlyHeatmap(dailyCounts, year) {
   const start = new Date(Date.UTC(year, 0, 1));
   const end = new Date(Date.UTC(year, 11, 31));
   const result = [];
@@ -119,7 +116,39 @@ async function getYearlyHeatmap(userId, year = new Date().getFullYear(), timezon
   return result;
 }
 
+async function getStreakActivity(userId, timezone, now) {
+  if (timezone === undefined) {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { settings: true } });
+    timezone = user?.settings?.timezone;
+  }
+  const resolvedTimezone = isValidTimezone(timezone) ? timezone : 'UTC';
+  const formatDate = createDateFormatter(resolvedTimezone);
+  const dailyCounts = await getAcceptedDatesForUser(userId, formatDate, now);
+  return { timezone: resolvedTimezone, localDate: formatDate(now), dailyCounts };
+}
+
+async function calculateGlobalStreak(userId, timezone) {
+  const { dailyCounts, localDate } = await getStreakActivity(userId, timezone, new Date());
+  return summarizeStreak(dailyCounts, localDate);
+}
+
+async function getYearlyHeatmap(userId, year, timezone) {
+  const { dailyCounts, localDate } = await getStreakActivity(userId, timezone, new Date());
+  return buildYearlyHeatmap(dailyCounts, year ?? Number(localDate.slice(0, 4)));
+}
+
+async function getStreakSummary(userId, { year, timezone, now = new Date() } = {}) {
+  const activity = await getStreakActivity(userId, timezone, now);
+  return {
+    ...summarizeStreak(activity.dailyCounts, activity.localDate),
+    heatmap: buildYearlyHeatmap(activity.dailyCounts, year ?? Number(activity.localDate.slice(0, 4))),
+    timezone: activity.timezone,
+    localDate: activity.localDate,
+  };
+}
+
 module.exports = {
+  getStreakSummary,
   calculateGlobalStreak,
   getYearlyHeatmap,
 };

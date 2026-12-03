@@ -78,10 +78,13 @@ export function useUpdateUserProfile(userId, onUpdate) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: updateUserProfile,
-    onSuccess: async (profile) => {
+    onSuccess: async (profile, changes) => {
       const queryKey = ['users', 'me', userId];
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData(queryKey, profile);
+      if (changes.settings?.timezone !== undefined) {
+        queryClient.invalidateQueries({ queryKey: ['analytics'] });
+      }
       onUpdate(profile);
     },
   });

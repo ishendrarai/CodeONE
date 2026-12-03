@@ -9,11 +9,11 @@ const FAQS = [
   },
   {
     q: 'Which platforms are connected in this release?',
-    a: 'Codeforces (via official REST API), AtCoder (via AtCoder Problems API), and Codewars (via official v1 API) are active in this release. LeetCode and CodeChef are explicitly flagged as "Not connected - manual import planned" in compliance with platform terms of service.',
+    a: 'Codeforces (via official REST API), AtCoder (via AtCoder Problems API), and Codewars (via official v1 API) are active in this release. You can import LeetCode and CodeChef submissions using the CodeONE JSON or CSV format.',
   },
   {
     q: 'How is the global streak calculated?',
-    a: 'Your global streak is computed dynamically across all your verified platform accounts using a timezone-aware sliding window. If you solve at least one Accepted (AC) problem on either Codeforces or AtCoder on a calendar day, your global streak continues.',
+    a: 'Your streak counts consecutive calendar days with an accepted submission or a dated notebook solve. CodeONE uses the timezone saved in your settings, and accepted submissions from manual imports count on their original dates.',
   },
   {
     q: 'What is the Contest Upsolve Queue?',

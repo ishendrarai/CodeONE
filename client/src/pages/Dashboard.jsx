@@ -15,6 +15,14 @@ import { useDashboard } from '../hooks/useAnalytics';
 import { usePlatformAccounts } from '../hooks/useProfile';
 import { usePlatformSync } from '../hooks/usePlatformSync';
 import { formatTimeAgo, getVerdictBadgeClass } from '../lib/format';
+import { MANUAL_IMPORT_PLATFORMS } from '../services/submissionService';
+
+const PLATFORM_NAMES = new Map([
+  ['codeforces', 'Codeforces'],
+  ['atcoder', 'AtCoder'],
+  ['codewars', 'Codewars'],
+  ...MANUAL_IMPORT_PLATFORMS.map(({ id, name }) => [id, name]),
+]);
 
 function ContestCountdown({ targetTime }) {
   const countdown = useCountdown(targetTime);
@@ -33,7 +41,10 @@ export default function Dashboard() {
   const dashboardQuery = useDashboard();
   const accountsQuery = usePlatformAccounts(user?.id);
   const data = dashboardQuery.data || {};
-  const accounts = accountsQuery.data || [];
+  const accounts = (accountsQuery.data || []).filter(
+    (account) => !MANUAL_IMPORT_PLATFORMS.some(({ id }) => id === account.platformName)
+  );
+  const platformTotals = Object.entries(data.platformBreakdown || {});
   const codeforces = accounts.find((account) => account.platformName === 'codeforces');
   const sync = usePlatformSync(codeforces?.id);
 
@@ -156,6 +167,23 @@ export default function Dashboard() {
         </Card>
       </div>
 
+      <section aria-labelledby="platform-solved-heading" className="space-y-3">
+        <h2 id="platform-solved-heading" className="text-sm font-semibold text-ink">Solved by platform</h2>
+        {platformTotals.length ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            {platformTotals.map(([platform, { solvedCount }]) => (
+              <Card key={platform} className="p-5">
+                <h3 className="text-sm font-semibold text-ink">{PLATFORM_NAMES.get(platform) || platform}</h3>
+                <p className="mt-2 font-mono text-2xl font-bold text-ink">{solvedCount}</p>
+                <p className="text-xs text-ink-secondary">{solvedCount === 1 ? 'problem solved' : 'problems solved'}</p>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-ink-secondary">Connect a platform or import submissions to see your totals.</p>
+        )}
+      </section>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="space-y-4 p-5 lg:col-span-2">
           <div className="flex items-center justify-between">
@@ -183,7 +211,7 @@ export default function Dashboard() {
             <TopicBars topics={topics} />
           ) : (
             <p className="py-8 text-center text-xs text-ink-secondary">
-              Topic mastery will appear after submissions are synced.
+              Topic mastery will appear once submissions with topic tags are available.
             </p>
           )}
         </Card>
@@ -214,7 +242,7 @@ export default function Dashboard() {
                       <td className="max-w-[200px] truncate py-2.5 font-medium text-ink">
                         {submission.problemTitle}
                       </td>
-                      <td className="py-2.5 capitalize text-ink-secondary">{submission.platform}</td>
+                      <td className="py-2.5 text-ink-secondary">{PLATFORM_NAMES.get(submission.platform) || submission.platform}</td>
                       <td className="py-2.5">
                         <Badge className={getVerdictBadgeClass(submission.verdict)}>
                           {submission.verdict}
@@ -229,7 +257,7 @@ export default function Dashboard() {
               </table>
             </div>
           ) : (
-            <p className="py-6 text-center text-xs text-ink-secondary">No submissions synced yet.</p>
+            <p className="py-6 text-center text-xs text-ink-secondary">No submissions recorded yet.</p>
           )}
         </Card>
         <Card className="space-y-4 p-5">

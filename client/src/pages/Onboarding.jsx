@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Alert } from '../components/primitives/alert';
 import { Button } from '../components/primitives/button';
 import CodeforcesVerificationDialog from '../components/profile/CodeforcesVerificationDialog';
+import ManualImportCard from '../components/profile/ManualImportCard';
 import PlatformSyncCard from '../components/profile/PlatformSyncCard';
 import Badge from '../components/ui/Badge';
 import Card from '../components/ui/Card';
@@ -15,6 +16,7 @@ import {
   useUnlinkPlatformAccount,
   useVerifyPlatformOwnership,
 } from '../hooks/useProfile';
+import { MANUAL_IMPORT_PLATFORMS } from '../services/submissionService';
 import { getUserApiError } from '../services/userService';
 
 const SUPPORTED_PLATFORMS = [
@@ -77,6 +79,8 @@ export default function Onboarding() {
   const [notice, setNotice] = useState('');
   const [unlinkId, setUnlinkId] = useState(null);
   const [linkingPlatform, setLinkingPlatform] = useState(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const importButton = useRef(null);
 
   const accountsByPlatform = new Map(
     (accounts.data || []).map((account) => [account.platformName, account])
@@ -142,7 +146,8 @@ export default function Onboarding() {
     });
   }
 
-  const totalSolvedAcrossPlatforms = (accounts.data || []).reduce(
+  const syncedAccounts = SUPPORTED_PLATFORMS.map(({ id }) => accountsByPlatform.get(id)).filter(Boolean);
+  const totalSolvedAcrossPlatforms = syncedAccounts.reduce(
     (sum, acc) => sum + (typeof acc.solvedCount === 'number' ? acc.solvedCount : 0),
     0
   );
@@ -156,7 +161,7 @@ export default function Onboarding() {
             Link your public coding handles, verify ownership, and trigger live synchronization across platforms.
           </p>
         </div>
-        {accounts.data && accounts.data.length > 0 && (
+        {syncedAccounts.length > 0 && (
           <div className="rounded-lg border border-app-border bg-app-card px-4 py-2 text-right">
             <p className="text-[11px] uppercase tracking-wide text-ink-secondary">Synced solved total</p>
             <p className="font-mono text-lg font-bold text-ink">{totalSolvedAcrossPlatforms}</p>
@@ -210,22 +215,32 @@ export default function Onboarding() {
       </div>
 
       <Card hover={false} className="space-y-3 p-5 sm:p-6">
-        <h2 className="font-semibold">Restricted platforms (manual import)</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Manual import</h2>
+          <Button ref={importButton} variant="outline" onClick={() => setImportOpen(true)}>
+            Import submissions
+          </Button>
+        </div>
         <ul className="divide-y divide-app-border text-sm">
-          <li className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-            <strong>LeetCode</strong>
-            <Badge>Manual export only</Badge>
-          </li>
-          <li className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-            <strong>CodeChef</strong>
-            <Badge>Manual export only</Badge>
-          </li>
+          {MANUAL_IMPORT_PLATFORMS.map(({ id, name }) => (
+            <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+              <strong>{name}</strong>
+              <Badge>Manual export only</Badge>
+            </li>
+          ))}
         </ul>
       </Card>
 
       <Link to="/dashboard" className="inline-block text-sm font-medium text-accent hover:underline">
         Go to dashboard
       </Link>
+
+      {importOpen && (
+        <ManualImportCard onClose={() => {
+          setImportOpen(false);
+          importButton.current?.focus();
+        }} />
+      )}
 
       {verification && (
         <CodeforcesVerificationDialog

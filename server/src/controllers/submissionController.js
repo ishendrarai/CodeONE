@@ -1,11 +1,13 @@
 /**
  * src/controllers/submissionController.js
  * Layer: Controllers / HTTP Transport
- * Responsibility: Handles paginated queries over caller's immutable submission history.
+ * Responsibility: Handles the caller's submission history and imports.
  * Interaction: Receives HTTP request, extracts req.user.sub, delegates to submissionService.
  */
 
 const submissionService = require('../services/submissionService');
+const AppError = require('../utils/appError');
+const { ERROR_CODES } = require('../utils/constants');
 
 async function getSubmissions(req, res, next) {
   try {
@@ -21,7 +23,21 @@ async function getSubmissions(req, res, next) {
   }
 }
 
+async function importSubmissions(req, res, next) {
+  try {
+    if (!req.is('application/octet-stream')) {
+      throw new AppError('Send the file as application/octet-stream.', 415, ERROR_CODES.VALIDATION_ERROR);
+    }
+    const { platform, format } = req.query;
+    const result = await submissionService.recordBatchSubmissions(req.user.sub, platform, format, req.body);
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getSubmissions,
+  importSubmissions,
 };
 

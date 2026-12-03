@@ -9,6 +9,7 @@
 const prisma = require('../config/database');
 const adapterRegistry = require('../integrations/adapters/registry');
 const { logSecurityEvent } = require('./auditService');
+const { persistSubmissions } = require('./submissionService');
 const { ERROR_CODES } = require('../utils/constants');
 
 // In-process lock set preventing concurrent duplicate syncs for the same platformAccountId
@@ -66,122 +67,7 @@ function formatSyncLog(log) {
 }
 
 async function runPersistTransaction(tx, account, profile, submissions, ratingHistory) {
-  let recordsFetched = 0;
-
-  if (Array.isArray(submissions) && submissions.length > 0) {
-    const problemIdCache = new Map();
-    const tagIdCache = new Map();
-    const linkedProblemTags = new Set();
-
-    for (const sub of submissions) {
-      let problemRecordId = null;
-      if (sub.problem && tx.problem?.upsert) {
-        const cacheKey = `${account.platformName}:${sub.problem.problemId}`;
-        if (problemIdCache.has(cacheKey)) {
-          problemRecordId = problemIdCache.get(cacheKey);
-        } else {
-          const safeTitle = String(sub.problem.title || sub.problem.problemId).slice(0, 255);
-          const upsertedProblem = await tx.problem.upsert({
-            where: {
-              platform_problemId: {
-                platform: account.platformName,
-                problemId: sub.problem.problemId,
-              },
-            },
-            update: {
-              title: safeTitle,
-              difficulty: sub.problem.difficulty,
-              difficultyRating: sub.problem.difficultyRating,
-              url: sub.problem.url,
-            },
-            create: {
-              platform: account.platformName,
-              problemId: sub.problem.problemId,
-              title: safeTitle,
-              difficulty: sub.problem.difficulty,
-              difficultyRating: sub.problem.difficultyRating,
-              url: sub.problem.url,
-            },
-            select: { id: true },
-          });
-          problemRecordId = upsertedProblem?.id || null;
-          if (problemRecordId) {
-            problemIdCache.set(cacheKey, problemRecordId);
-          }
-        }
-
-        if (
-          problemRecordId &&
-          !linkedProblemTags.has(problemRecordId) &&
-          Array.isArray(sub.problem.tags) &&
-          sub.problem.tags.length > 0 &&
-          tx.tag?.upsert &&
-          tx.problemTag?.createMany
-        ) {
-          const normalizedTags = [
-            ...new Set(
-              sub.problem.tags
-                .filter((t) => typeof t === 'string')
-                .map((t) => t.trim().toLowerCase().slice(0, 50))
-                .filter(Boolean)
-            ),
-          ];
-
-          const tagIds = [];
-          for (const tagName of normalizedTags) {
-            if (tagIdCache.has(tagName)) {
-              tagIds.push(tagIdCache.get(tagName));
-            } else {
-              const upsertedTag = await tx.tag.upsert({
-                where: { name: tagName },
-                update: {},
-                create: { name: tagName },
-                select: { id: true },
-              });
-              if (upsertedTag?.id) {
-                tagIdCache.set(tagName, upsertedTag.id);
-                tagIds.push(upsertedTag.id);
-              }
-            }
-          }
-
-          if (tagIds.length > 0) {
-            await tx.problemTag.createMany({
-              data: tagIds.map((tagId) => ({ problemId: problemRecordId, tagId })),
-              skipDuplicates: true,
-            });
-          }
-          linkedProblemTags.add(problemRecordId);
-        }
-      }
-
-      if (tx.submission?.upsert) {
-        const safeLanguage =
-          typeof sub.language === 'string' && sub.language.trim() ? sub.language.slice(0, 50) : null;
-        await tx.submission.upsert({
-          where: {
-            platformAccountId_externalId: {
-              platformAccountId: account.id,
-              externalId: sub.externalId,
-            },
-          },
-          update: {
-            verdict: sub.verdict,
-            language: safeLanguage,
-          },
-          create: {
-            platformAccountId: account.id,
-            problemId: problemRecordId,
-            externalId: sub.externalId,
-            verdict: sub.verdict,
-            language: safeLanguage,
-            submittedAt: sub.submittedAt,
-          },
-        });
-      }
-      recordsFetched += 1;
-    }
-  }
+  let recordsFetched = await persistSubmissions(tx, account, submissions);
 
   if (Array.isArray(ratingHistory) && ratingHistory.length > 0 && tx.ratingHistory?.createMany) {
     let existingTimestamps = new Set();

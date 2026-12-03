@@ -2,11 +2,12 @@
  * src/integrations/adapters/manualImportAdapter.js
  * Layer: Integrations / Adapters
  * Responsibility: Safe fallback adapter for platforms whose Terms of Service restrict automated scraping
- *                 (e.g., LeetCode, CodeChef), allowing users to upload validated JSON/CSV exports.
- * Interaction: Injected into syncService and platformAccountService.
+ *                 (e.g., LeetCode, CodeChef), allowing users to upload JSON or CSV in the CodeONE import format.
+ * Interaction: Parses files before submissionService begins a database transaction.
  */
 
 const PlatformAdapter = require('./PlatformAdapter');
+const parseManualImport = require('./manualImportParser');
 
 class ManualImportAdapter extends PlatformAdapter {
   constructor() {
@@ -31,12 +32,8 @@ class ManualImportAdapter extends PlatformAdapter {
     return { verified: true, canonicalHandle: this.normalizeHandle(handle) };
   }
 
-  async parseExportFile(_fileBuffer, _mimeType) {
-    // Phase 4: Parses and validates uploaded JSON/CSV records against schema
-    return {
-      problems: [],
-      submissions: [],
-    };
+  async parseExportFile(fileBuffer, format, platform) {
+    return parseManualImport(fileBuffer, format, platform);
   }
 }
 

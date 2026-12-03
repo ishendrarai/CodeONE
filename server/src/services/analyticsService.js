@@ -83,11 +83,9 @@ async function getDashboardSummary(userId) {
     }),
   ]);
 
-  const timezone = user?.settings?.timezone || 'UTC';
-  const [streak, heatmap] = await Promise.all([
-    streakService.calculateGlobalStreak(userId, timezone),
-    streakService.getYearlyHeatmap(userId, new Date().getFullYear(), timezone),
-  ]);
+  const streak = await streakService.getStreakSummary(userId, {
+    timezone: user?.settings?.timezone ?? 'UTC',
+  });
 
   const solvedProblemIds = new Set();
   const difficultyBreakdown = { easy: 0, medium: 0, hard: 0 };
@@ -191,14 +189,17 @@ async function getDashboardSummary(userId) {
   }
 
   const platformBreakdown = {};
-  for (const acc of accounts) {
-    platformBreakdown[acc.platformName] = {
-      id: acc.id,
-      username: acc.username,
-      rating: acc.rating,
-      rank: acc.rank,
-      lastSynced: acc.lastSynced,
-      solvedCount: platformSolvedSets.get(acc.platformName)?.size || 0,
+  const accountsByPlatform = new Map(accounts.map((account) => [account.platformName, account]));
+  const platforms = new Set([...accountsByPlatform.keys(), ...platformSolvedSets.keys()]);
+  for (const platform of platforms) {
+    const account = accountsByPlatform.get(platform);
+    platformBreakdown[platform] = {
+      id: account?.id ?? null,
+      username: account?.username ?? null,
+      rating: account?.rating ?? null,
+      rank: account?.rank ?? null,
+      lastSynced: account?.lastSynced ?? null,
+      solvedCount: platformSolvedSets.get(platform)?.size || 0,
     };
   }
 
@@ -277,7 +278,9 @@ async function getDashboardSummary(userId) {
     difficultyBreakdown,
     platformBreakdown,
     topicMastery,
-    heatmap,
+    heatmap: streak.heatmap,
+    timezone: streak.timezone,
+    localDate: streak.localDate,
     ratingHistory: ratingHistory.map((r) => ({
       platform: r.platformAccount?.platformName || 'codeforces',
       oldRating: r.oldRating,
