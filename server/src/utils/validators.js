@@ -31,9 +31,27 @@ const registerSchema = Joi.object({
 }).oxor('handle', 'username');
 
 const loginSchema = Joi.object({
-  email: Joi.string().email().lowercase().trim().required(),
+  email: Joi.string()
+    .trim()
+    .lowercase()
+    .min(2)
+    .max(150)
+    .custom((value, helpers) => {
+      if (value.includes('@')) {
+        const { error } = Joi.string().email().validate(value);
+        if (error) return helpers.error('string.email');
+      } else if (!/^[a-z0-9_.-]{2,100}$/.test(value)) {
+        return helpers.error('any.invalid');
+      }
+      return value;
+    })
+    .messages({
+      'string.email': 'Enter a valid email address.',
+      'any.invalid': 'Enter a valid email address or username.',
+    }),
+  username: Joi.string().trim().lowercase().min(2).max(100).pattern(/^[a-z0-9_.-]+$/),
   password: Joi.string().required(),
-});
+}).or('email', 'username');
 
 const platformAccountSchema = Joi.object({
   platform: Joi.string().valid('codeforces', 'atcoder', 'codewars').required(),
@@ -111,7 +129,6 @@ const userProfileUpdateSchema = Joi.object({
     timezone: timezoneSchema,
     theme: Joi.string().valid('light', 'dark', 'system'),
     dailyGoal: Joi.number().integer().min(1).max(50),
-    twoFactorEnabled: Joi.boolean(),
     privacy: Joi.object({
       profileVisibility: Joi.string().valid('public', 'private'),
       showRatings: Joi.boolean(),

@@ -79,7 +79,12 @@ api.interceptors.response.use(
       | undefined;
     const url = originalRequest?.url ?? '';
     const isExcludedAuthRequest =
-      url.includes('/auth/login') || url.includes('/auth/refresh');
+      url.includes('/auth/login') ||
+      url.includes('/auth/refresh') ||
+      url.includes('/auth/2fa/verify') ||
+      url.includes('/auth/register') ||
+      url.includes('/auth/reset-password') ||
+      url.includes('/users/me/password');
 
     if (
       error.response?.status !== 401 ||

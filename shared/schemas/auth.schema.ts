@@ -46,7 +46,18 @@ export const signupSchema = z
   });
 
 export const loginSchema = z.object({
-  email: z.string().trim().email().transform((email) => email.toLowerCase()),
+  email: z
+    .string()
+    .trim()
+    .min(1, 'Email or username is required.')
+    .refine(
+      (value) =>
+        value.includes('@')
+          ? z.string().email().safeParse(value).success
+          : /^[a-zA-Z0-9_.-]{2,100}$/.test(value),
+      'Enter a valid email address or username.',
+    )
+    .transform((value) => value.toLowerCase()),
   password: z.string().min(1, 'Password is required.'),
 });
 

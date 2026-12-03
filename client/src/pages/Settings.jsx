@@ -12,16 +12,20 @@ import { useTheme } from '../context/ThemeContext';
 import { useUpdateUserProfile, useUserProfile } from '../hooks/useProfile';
 import { profileTimezoneSchema } from '../schemas/auth.schema';
 import {
+  changeUserPassword,
   deleteUserAccount,
   disableAuthenticator,
   exportUserData,
   getActiveSessions,
   getSecurityActivity,
   getUserApiError,
+  requestEmailTwoFactorChallenge,
+  requestPasswordChangeEmailCode,
   revokeActiveSession,
   revokeOtherSessions,
   setupAuthenticator,
   verifyAuthenticator,
+  verifyEmailTwoFactorToggle,
 } from '../services/userService';
 
 const timezoneOptions = ['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])];
@@ -94,6 +98,16 @@ export default function Settings() {
   const [authSetup, setAuthSetup] = useState(null);
   const [authCode, setAuthCode] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [email2faChallenge, setEmail2faChallenge] = useState(null);
+  const [email2faCode, setEmail2faCode] = useState('');
+  const [email2faBusy, setEmail2faBusy] = useState(false);
+  const [pwMethod, setPwMethod] = useState('old_password');
+  const [pwChallenge, setPwChallenge] = useState(null);
+  const [pwCode, setPwCode] = useState('');
+  const [pwCurrent, setPwCurrent] = useState('');
+  const [pwNew, setPwNew] = useState('');
+  const [pwConfirm, setPwConfirm] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
   const [secretCopied, setSecretCopied] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const timezoneInputRef = useRef(null);
@@ -366,22 +380,111 @@ export default function Settings() {
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-ink-secondary">
-                  Require a 6-digit verification code sent to your email when signing in with your password.
+                  Require a 6-digit verification code sent to your email when signing in.
                 </p>
               </div>
-              <Button
-                type="button"
-                variant={settings?.twoFactorEnabled ? 'outline' : 'default'}
-                disabled={update.isPending}
-                onClick={() =>
-                  save('Two-Factor Authentication', {
-                    settings: { twoFactorEnabled: !settings?.twoFactorEnabled },
-                  })
-                }
-              >
-                {settings?.twoFactorEnabled ? 'Disable Email 2FA' : 'Enable Email 2FA'}
-              </Button>
+              {!email2faChallenge && (
+                <Button
+                  type="button"
+                  variant={settings?.twoFactorEnabled ? 'outline' : 'default'}
+                  disabled={email2faBusy}
+                  onClick={async () => {
+                    const action = settings?.twoFactorEnabled ? 'disable' : 'enable';
+                    setEmail2faBusy(true);
+                    setFeedback({ section: 'Two-Factor Authentication', pending: true });
+                    try {
+                      const data = await requestEmailTwoFactorChallenge(action);
+                      setEmail2faChallenge(data);
+                      setEmail2faCode('');
+                      setFeedback(null);
+                    } catch (err) {
+                      setFeedback({
+                        section: 'Two-Factor Authentication',
+                        error: getUserApiError(err, 'Could not send verification code. Try again.'),
+                      });
+                    } finally {
+                      setEmail2faBusy(false);
+                    }
+                  }}
+                >
+                  {settings?.twoFactorEnabled ? 'Disable Email 2FA' : 'Enable Email 2FA'}
+                </Button>
+              )}
             </div>
+
+            {email2faChallenge && (
+              <form
+                className="space-y-3 rounded-lg border border-app-border bg-app-bg p-4"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const trimmed = email2faCode.trim();
+                  if (!/^\d{6}$/.test(trimmed)) {
+                    setFeedback({
+                      section: 'Two-Factor Authentication',
+                      error: 'Enter the 6-digit verification code sent to your email.',
+                    });
+                    return;
+                  }
+                  setEmail2faBusy(true);
+                  setFeedback({ section: 'Two-Factor Authentication', pending: true });
+                  try {
+                    const res = await verifyEmailTwoFactorToggle({
+                      challengeToken: email2faChallenge.challengeToken,
+                      code: trimmed,
+                    });
+                    await queryClient.invalidateQueries({ queryKey: ['users', 'me', user.id] });
+                    setEmail2faChallenge(null);
+                    setEmail2faCode('');
+                    setFeedback({
+                      section: 'Two-Factor Authentication',
+                      message: res?.twoFactorEnabled
+                        ? 'Email Two-Factor Authentication enabled.'
+                        : 'Email Two-Factor Authentication disabled.',
+                    });
+                  } catch (err) {
+                    setFeedback({
+                      section: 'Two-Factor Authentication',
+                      error: getUserApiError(err, 'Invalid or expired verification code.'),
+                    });
+                  } finally {
+                    setEmail2faBusy(false);
+                  }
+                }}
+              >
+                <p className="text-xs text-ink-secondary">
+                  Enter the 6-digit verification code sent to{' '}
+                  <span className="font-medium text-ink">{email2faChallenge.email}</span> to{' '}
+                  {email2faChallenge.action === 'enable' ? 'enable' : 'disable'} Email 2FA:
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="123456"
+                    value={email2faCode}
+                    onChange={(e) => setEmail2faCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="w-36 text-center font-mono tracking-widest"
+                  />
+                  <Button type="submit" disabled={email2faBusy}>
+                    {email2faChallenge.action === 'enable' ? 'Confirm & Enable' : 'Confirm & Disable'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={email2faBusy}
+                    onClick={() => {
+                      setEmail2faChallenge(null);
+                      setEmail2faCode('');
+                      setFeedback(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            )}
+
             {feedback?.section === 'Two-Factor Authentication' && feedback.message && (
               <p role="status" className="text-sm text-verdict-ac">{feedback.message}</p>
             )}
@@ -557,6 +660,211 @@ export default function Settings() {
               <p role="status" className="text-sm text-verdict-ac">{feedback.message}</p>
             )}
             {feedback?.section === 'Google Authenticator' && feedback.error && (
+              <Alert variant="destructive">{feedback.error}</Alert>
+            )}
+          </Card>
+
+          <Card hover={false} className="space-y-4 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-semibold">Reset Password</h2>
+                <p className="mt-1 text-sm text-ink-secondary">
+                  Update your password using your current password or a 6-digit code sent to your email.
+                </p>
+              </div>
+              <div className="inline-flex rounded-lg border border-app-border bg-app-bg p-1 text-xs font-medium">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPwMethod('old_password');
+                    setFeedback(null);
+                  }}
+                  className={`rounded-md px-3 py-1.5 transition-colors ${
+                    pwMethod === 'old_password'
+                      ? 'bg-app-card text-ink shadow-sm'
+                      : 'text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  Old Password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPwMethod('email_code');
+                    setFeedback(null);
+                  }}
+                  className={`rounded-md px-3 py-1.5 transition-colors ${
+                    pwMethod === 'email_code'
+                      ? 'bg-app-card text-ink shadow-sm'
+                      : 'text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  Email Code
+                </button>
+              </div>
+            </div>
+
+            {pwMethod === 'email_code' && !pwChallenge && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-app-border bg-app-bg p-4">
+                <p className="text-sm text-ink-secondary">
+                  Send a 6-digit verification code to your account email to reset your password.
+                </p>
+                <Button
+                  type="button"
+                  disabled={pwBusy}
+                  onClick={async () => {
+                    setPwBusy(true);
+                    setFeedback({ section: 'Reset Password', pending: true });
+                    try {
+                      const data = await requestPasswordChangeEmailCode();
+                      setPwChallenge(data);
+                      setPwCode('');
+                      setFeedback(null);
+                    } catch (err) {
+                      setFeedback({
+                        section: 'Reset Password',
+                        error: getUserApiError(err, 'Could not send verification code.'),
+                      });
+                    } finally {
+                      setPwBusy(false);
+                    }
+                  }}
+                >
+                  Send Verification Code
+                </Button>
+              </div>
+            )}
+
+            {(pwMethod === 'old_password' || pwChallenge) && (
+              <form
+                className="space-y-4"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (pwMethod === 'old_password' && !pwCurrent) {
+                    setFeedback({ section: 'Reset Password', error: 'Enter your current password.' });
+                    return;
+                  }
+                  if (pwMethod === 'email_code' && !/^\d{6}$/.test(pwCode.trim())) {
+                    setFeedback({ section: 'Reset Password', error: 'Enter the 6-digit verification code sent to your email.' });
+                    return;
+                  }
+                  if (pwNew.length < 12 || !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/.test(pwNew)) {
+                    setFeedback({
+                      section: 'Reset Password',
+                      error: 'New password must be 12+ characters with uppercase, lowercase, number, and special character.',
+                    });
+                    return;
+                  }
+                  if (pwNew !== pwConfirm) {
+                    setFeedback({ section: 'Reset Password', error: 'New passwords do not match.' });
+                    return;
+                  }
+                  setPwBusy(true);
+                  setFeedback({ section: 'Reset Password', pending: true });
+                  try {
+                    await changeUserPassword(
+                      pwMethod === 'old_password'
+                        ? { method: 'old_password', currentPassword: pwCurrent, newPassword: pwNew }
+                        : { method: 'email_code', challengeToken: pwChallenge.challengeToken, code: pwCode.trim(), newPassword: pwNew }
+                    );
+                    setPwCurrent('');
+                    setPwNew('');
+                    setPwConfirm('');
+                    setPwCode('');
+                    setPwChallenge(null);
+                    setFeedback({ section: 'Reset Password', message: 'Password updated successfully.' });
+                  } catch (err) {
+                    setFeedback({
+                      section: 'Reset Password',
+                      error: getUserApiError(err, 'Could not update password. Try again.'),
+                    });
+                  } finally {
+                    setPwBusy(false);
+                  }
+                }}
+              >
+                {pwMethod === 'email_code' && pwChallenge && (
+                  <div className="space-y-3 rounded-lg border border-app-border bg-app-bg p-4">
+                    <p className="text-xs text-ink-secondary">
+                      Enter the 6-digit code sent to <span className="font-medium text-ink">{pwChallenge.email}</span>.
+                    </p>
+                    <Field label="6-digit verification code" id="pw-email-code">
+                      <Input
+                        id="pw-email-code"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="123456"
+                        value={pwCode}
+                        onChange={(e) => setPwCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        className="w-40 text-center font-mono tracking-widest"
+                      />
+                    </Field>
+                  </div>
+                )}
+
+                {pwMethod === 'old_password' && (
+                  <Field label="Current password" id="pw-current">
+                    <Input
+                      id="pw-current"
+                      type="password"
+                      autoComplete="current-password"
+                      value={pwCurrent}
+                      onChange={(e) => setPwCurrent(e.target.value)}
+                      placeholder="Enter your current password"
+                    />
+                  </Field>
+                )}
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="New password" id="pw-new">
+                    <Input
+                      id="pw-new"
+                      type="password"
+                      autoComplete="new-password"
+                      value={pwNew}
+                      onChange={(e) => setPwNew(e.target.value)}
+                      placeholder="12+ chars, upper, lower, digit, symbol"
+                    />
+                  </Field>
+                  <Field label="Confirm new password" id="pw-confirm">
+                    <Input
+                      id="pw-confirm"
+                      type="password"
+                      autoComplete="new-password"
+                      value={pwConfirm}
+                      onChange={(e) => setPwConfirm(e.target.value)}
+                      placeholder="Re-enter new password"
+                    />
+                  </Field>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="submit" disabled={pwBusy}>
+                    {pwMethod === 'email_code' ? 'Verify & Reset Password' : 'Update Password'}
+                  </Button>
+                  {pwMethod === 'email_code' && pwChallenge && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={pwBusy}
+                      onClick={() => {
+                        setPwChallenge(null);
+                        setPwCode('');
+                        setFeedback(null);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  )}
+                </div>
+              </form>
+            )}
+
+            {feedback?.section === 'Reset Password' && feedback.message && (
+              <p role="status" className="text-sm text-verdict-ac">{feedback.message}</p>
+            )}
+            {feedback?.section === 'Reset Password' && feedback.error && (
               <Alert variant="destructive">{feedback.error}</Alert>
             )}
           </Card>

@@ -29,6 +29,7 @@ export default function AppShell() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const [openForPath, setOpenForPath] = useState<string | null>(null);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const navigationId = useId();
   const menuOpen = openForPath === pathname;
   const group = navigation.find(({ items }) => items.some(({ to }) => to === pathname));
@@ -77,8 +78,14 @@ export default function AppShell() {
             <div className="flex shrink-0 items-center gap-2">
               <NotificationBell />
               <Link to="/settings" title="Account settings" className="flex items-center gap-2 rounded-md p-1 hover:bg-app-hover">
-                {user?.avatarUrl ? (
-                  <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+                {user?.avatarUrl && failedAvatarUrl !== user.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedAvatarUrl(user.avatarUrl || null)}
+                    className="h-8 w-8 rounded-full object-cover"
+                  />
                 ) : (
                   <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-accent-action text-xs font-semibold text-white">{initials || 'U'}</span>
                 )}

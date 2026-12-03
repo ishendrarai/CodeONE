@@ -5,12 +5,14 @@
  * Interaction: Invoked by userController; interacts with Prisma database (users, platform_accounts).
  */
 
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const prisma = require('../config/database');
 const { ERROR_CODES } = require('../utils/constants');
 const { userProfileUpdateSchema } = require('../utils/validators');
-const { verifyPassword } = require('../utils/password');
+const { hashPassword, verifyPassword } = require('../utils/password');
 const { generateTotpSecret, buildOtpAuthUrl, verifyTotpCode } = require('../utils/totp');
+const emailService = require('./emailService');
 const { logSecurityEvent } = require('./auditService');
 
 const SAFE_USER_SELECT = {
@@ -274,6 +276,231 @@ async function disableAuthenticator(userId, metadata = {}) {
   });
 
   return { authenticatorEnabled: false };
+}
+
+async function requestEmailTwoFactorChallenge(userId, { action }, metadata = {}) {
+  const secretKey = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
+  if (!secretKey) {
+    throw createServiceError('Two-factor authentication is unavailable.', 503, ERROR_CODES.SERVICE_UNAVAILABLE || 'SERVICE_UNAVAILABLE');
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, name: true, email: true, settings: true },
+  });
+  if (!user) {
+    throw createServiceError('User not found.', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  const currentlyEnabled = Boolean(user.settings?.twoFactorEnabled);
+  if (action === 'enable' && currentlyEnabled) {
+    throw createServiceError('Email two-factor authentication is already enabled.', 400, ERROR_CODES.VALIDATION_ERROR);
+  }
+  if (action === 'disable' && !currentlyEnabled) {
+    throw createServiceError('Email two-factor authentication is already disabled.', 400, ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+  const challengeToken = jwt.sign(
+    { sub: user.id, purpose: 'email_2fa_toggle', action, codeHash },
+    secretKey,
+    { expiresIn: '5m' }
+  );
+
+  await emailService.sendTwoFactorCodeEmail(user.email, { userName: user.name, code });
+
+  await logSecurityEvent({
+    actorUserId: userId,
+    actorRole: 'user',
+    action: 'EMAIL_2FA_CHALLENGE_SENT',
+    resourceType: 'user_settings',
+    resourceId: userId,
+    ...requestAuditMetadata(metadata),
+    metadata: { requestedAction: action },
+  });
+
+  const [localPart, domain] = user.email.split('@');
+  const maskedEmail = localPart.length > 2 ? `${localPart.slice(0, 2)}***@${domain}` : `***@${domain}`;
+  return { challengeToken, email: maskedEmail, action };
+}
+
+async function verifyEmailTwoFactorToggle(userId, { challengeToken, code }, metadata = {}) {
+  const secretKey = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
+  if (!secretKey) {
+    throw createServiceError('Two-factor authentication is unavailable.', 503, ERROR_CODES.SERVICE_UNAVAILABLE || 'SERVICE_UNAVAILABLE');
+  }
+
+  let payload;
+  try {
+    payload = jwt.verify(String(challengeToken || ''), secretKey);
+  } catch {
+    throw createServiceError('Verification code expired. Please request a new code.', 400, ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  if (
+    !payload ||
+    payload.purpose !== 'email_2fa_toggle' ||
+    payload.sub !== userId ||
+    !['enable', 'disable'].includes(payload.action) ||
+    !payload.codeHash
+  ) {
+    throw createServiceError('Invalid verification challenge.', 400, ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  const submittedHash = crypto.createHash('sha256').update(String(code || '').trim()).digest('hex');
+  const expectedBuf = Buffer.from(String(payload.codeHash), 'hex');
+  const submittedBuf = Buffer.from(submittedHash, 'hex');
+  if (expectedBuf.length !== submittedBuf.length || !crypto.timingSafeEqual(expectedBuf, submittedBuf)) {
+    throw createServiceError('Invalid 6-digit verification code.', 400, ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  const existing = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { settings: true },
+  });
+  const currentSettings =
+    existing?.settings && typeof existing.settings === 'object' && !Array.isArray(existing.settings)
+      ? existing.settings
+      : {};
+  const enabled = payload.action === 'enable';
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      settings: {
+        ...currentSettings,
+        twoFactorEnabled: enabled,
+      },
+    },
+  });
+
+  await logSecurityEvent({
+    actorUserId: userId,
+    actorRole: 'user',
+    action: enabled ? 'EMAIL_2FA_ENABLED' : 'EMAIL_2FA_DISABLED',
+    resourceType: 'user_settings',
+    resourceId: userId,
+    ...requestAuditMetadata(metadata),
+  });
+
+  return { twoFactorEnabled: enabled };
+}
+
+async function requestPasswordChangeEmailCode(userId, metadata = {}) {
+  const secretKey = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
+  if (!secretKey) {
+    throw createServiceError('Password reset is unavailable.', 503, ERROR_CODES.SERVICE_UNAVAILABLE || 'SERVICE_UNAVAILABLE');
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, name: true, email: true },
+  });
+  if (!user) {
+    throw createServiceError('User not found.', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+  const challengeToken = jwt.sign(
+    { sub: user.id, purpose: 'password_change_email', codeHash },
+    secretKey,
+    { expiresIn: '5m' }
+  );
+
+  await emailService.sendTwoFactorCodeEmail(user.email, { userName: user.name, code });
+
+  await logSecurityEvent({
+    actorUserId: userId,
+    actorRole: 'user',
+    action: 'PASSWORD_CHANGE_CODE_SENT',
+    resourceType: 'user_credentials',
+    resourceId: userId,
+    ...requestAuditMetadata(metadata),
+  });
+
+  const [localPart, domain] = user.email.split('@');
+  const maskedEmail = localPart.length > 2 ? `${localPart.slice(0, 2)}***@${domain}` : `***@${domain}`;
+  return { challengeToken, email: maskedEmail };
+}
+
+async function changePassword(userId, { method, currentPassword, challengeToken, code, newPassword }, metadata = {}) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, passwordHash: true },
+  });
+  if (!user) {
+    throw createServiceError('User not found.', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  if (method === 'old_password') {
+    if (!user.passwordHash) {
+      throw createServiceError(
+        'No password is set on this account. Use email verification to set a password.',
+        400,
+        ERROR_CODES.VALIDATION_ERROR
+      );
+    }
+    const valid = await verifyPassword(String(currentPassword || ''), user.passwordHash);
+    if (!valid) {
+      await logSecurityEvent({
+        actorUserId: userId,
+        actorRole: 'user',
+        action: 'PASSWORD_CHANGE_FAILED',
+        resourceType: 'user_credentials',
+        resourceId: userId,
+        status: 'failure',
+        ...requestAuditMetadata(metadata),
+        metadata: { method },
+      });
+      throw createServiceError('Current password is incorrect.', 401, ERROR_CODES.INVALID_CREDENTIALS);
+    }
+  } else if (method === 'email_code') {
+    const secretKey = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
+    if (!secretKey) {
+      throw createServiceError('Password reset is unavailable.', 503, ERROR_CODES.SERVICE_UNAVAILABLE || 'SERVICE_UNAVAILABLE');
+    }
+    let payload;
+    try {
+      payload = jwt.verify(String(challengeToken || ''), secretKey);
+    } catch {
+      throw createServiceError('Verification code expired. Please request a new code.', 400, ERROR_CODES.VALIDATION_ERROR);
+    }
+    if (!payload || payload.purpose !== 'password_change_email' || payload.sub !== userId || !payload.codeHash) {
+      throw createServiceError('Invalid verification challenge.', 400, ERROR_CODES.VALIDATION_ERROR);
+    }
+    const submittedHash = crypto.createHash('sha256').update(String(code || '').trim()).digest('hex');
+    const expectedBuf = Buffer.from(String(payload.codeHash), 'hex');
+    const submittedBuf = Buffer.from(submittedHash, 'hex');
+    if (expectedBuf.length !== submittedBuf.length || !crypto.timingSafeEqual(expectedBuf, submittedBuf)) {
+      throw createServiceError('Invalid 6-digit verification code.', 400, ERROR_CODES.VALIDATION_ERROR);
+    }
+  } else {
+    throw createServiceError('Invalid password reset method.', 400, ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  if (user.passwordHash && (await verifyPassword(newPassword, user.passwordHash))) {
+    throw createServiceError('New password must be different from your current password.', 400, ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  const nextHash = await hashPassword(newPassword);
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash: nextHash, failedLoginAttempts: 0, lockUntil: null },
+  });
+
+  await logSecurityEvent({
+    actorUserId: userId,
+    actorRole: 'user',
+    action: 'PASSWORD_CHANGED',
+    resourceType: 'user_credentials',
+    resourceId: userId,
+    ...requestAuditMetadata(metadata),
+    metadata: { method },
+  });
+
+  return { updated: true };
 }
 
 async function getUserSessions(userId, currentClaims = {}) {
@@ -627,4 +854,8 @@ module.exports = {
   setupAuthenticator,
   verifyAndEnableAuthenticator,
   disableAuthenticator,
+  requestEmailTwoFactorChallenge,
+  verifyEmailTwoFactorToggle,
+  requestPasswordChangeEmailCode,
+  changePassword,
 };

@@ -20,11 +20,27 @@ export default function OAuthCallbackPage() {
     const authError = query.get('error') || hash.get('error');
     const authorizationCode = query.get('code');
     const hashAccessToken = hash.get('access_token');
+    const requiresTwoFactor = hash.get('requires_2fa') === '1';
+    const challengeToken = hash.get('challenge_token');
 
     if (authError) {
       navigate('/login', {
         replace: true,
         state: { authError: query.get('error_description') || authError },
+      });
+      return;
+    }
+
+    if (requiresTwoFactor && challengeToken) {
+      navigate('/login', {
+        replace: true,
+        state: {
+          twoFactorChallenge: {
+            challengeToken,
+            email: hash.get('email') || '',
+            method: hash.get('method') === 'authenticator' ? 'authenticator' : 'email',
+          },
+        },
       });
       return;
     }

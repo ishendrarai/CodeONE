@@ -48,6 +48,11 @@ export default function LoginPage() {
     authError?: string;
     from?: string;
     signOutIncomplete?: boolean;
+    twoFactorChallenge?: {
+      challengeToken: string;
+      email: string;
+      method?: 'email' | 'authenticator';
+    };
   } | null;
 
   const [apiError, setApiError] = useState(() =>
@@ -61,7 +66,7 @@ export default function LoginPage() {
     challengeToken: string;
     email: string;
     method?: 'email' | 'authenticator';
-  } | null>(null);
+  } | null>(() => locationState?.twoFactorChallenge ?? null);
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [verifying2FA, setVerifying2FA] = useState(false);
 
@@ -217,9 +222,10 @@ export default function LoginPage() {
             <form className="space-y-3.5" onSubmit={handleSubmit(onSubmit)} noValidate>
               <FormInput
                 id="email"
-                label="Email address"
-                type="email"
-                autoComplete="email"
+                label="Email or username"
+                type="text"
+                autoComplete="username"
+                placeholder="you@example.com or username"
                 error={errors.email?.message}
                 {...register('email')}
               />

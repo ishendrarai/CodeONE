@@ -43,6 +43,58 @@ router.post(
   userController.verifyAuthenticator
 );
 router.delete('/me/authenticator', userController.disableAuthenticator);
+router.post(
+  '/me/email-2fa/challenge',
+  validate(
+    Joi.object({
+      action: Joi.string().valid('enable', 'disable').required(),
+    })
+  ),
+  userController.requestEmailTwoFactorChallenge
+);
+router.post(
+  '/me/email-2fa/verify',
+  validate(
+    Joi.object({
+      challengeToken: Joi.string().trim().min(10).required(),
+      code: Joi.string().trim().pattern(/^\d{6}$/).required(),
+    })
+  ),
+  userController.verifyEmailTwoFactorToggle
+);
+router.post('/me/password/email-code', userController.requestPasswordChangeEmailCode);
+router.post(
+  '/me/password',
+  validate(
+    Joi.object({
+      method: Joi.string().valid('old_password', 'email_code').required(),
+      currentPassword: Joi.when('method', {
+        is: 'old_password',
+        then: Joi.string().min(1).required(),
+        otherwise: Joi.forbidden(),
+      }),
+      challengeToken: Joi.when('method', {
+        is: 'email_code',
+        then: Joi.string().trim().min(10).required(),
+        otherwise: Joi.forbidden(),
+      }),
+      code: Joi.when('method', {
+        is: 'email_code',
+        then: Joi.string().trim().pattern(/^\d{6}$/).required(),
+        otherwise: Joi.forbidden(),
+      }),
+      newPassword: Joi.string()
+        .min(12)
+        .max(128)
+        .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/)
+        .required()
+        .messages({
+          'string.pattern.base': 'New password must include uppercase, lowercase, number, and special character.',
+        }),
+    })
+  ),
+  userController.changePassword
+);
 router.delete('/me', validate(accountDeleteSchema), userController.deleteMe);
 
 module.exports = router;

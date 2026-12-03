@@ -142,13 +142,56 @@ async function register(userData, metadata = {}) {
   }
 }
 
+async function issueTwoFactorChallenge(user, metadata = {}) {
+  const authenticatorEnabled = Boolean(
+    user.settings?.authenticatorEnabled && user.settings?.authenticatorSecret
+  );
+  if (!authenticatorEnabled && user.settings?.twoFactorEnabled !== true) {
+    return null;
+  }
+
+  const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
+  if (!secret) {
+    throw authError('Two-factor authentication is unavailable.', 503, 'SERVICE_UNAVAILABLE');
+  }
+
+  const [localPart, domain] = user.email.split('@');
+  const maskedEmail = localPart.length > 2
+    ? `${localPart.slice(0, 2)}***@${domain}`
+    : `***@${domain}`;
+
+  if (authenticatorEnabled) {
+    const challengeToken = jwt.sign(
+      { sub: user.id, purpose: 'totp_2fa' },
+      secret,
+      { expiresIn: '5m' }
+    );
+    audit('AUTHENTICATOR_CHALLENGE_SENT', 'success', user.id, metadata);
+    return { requiresTwoFactor: true, method: 'authenticator', challengeToken, email: maskedEmail };
+  }
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  const challengeToken = jwt.sign(
+    { sub: user.id, purpose: 'email_2fa', codeHash: hashToken(code) },
+    secret,
+    { expiresIn: '5m' }
+  );
+  await emailService.sendTwoFactorCodeEmail(user.email, { userName: user.name, code });
+  audit('TWO_FACTOR_CHALLENGE_SENT', 'success', user.id, metadata);
+  return { requiresTwoFactor: true, method: 'email', challengeToken, email: maskedEmail };
+}
+
 async function login(credentials, metadata = {}) {
-  const email = normalizeEmail(credentials.email);
-  const user = await prisma.user.findUnique({ where: { email } });
+  const identifier = normalizeEmail(credentials.email || credentials.username);
+  const user = identifier.includes('@')
+    ? await prisma.user.findUnique({ where: { email: identifier } })
+    : await prisma.user.findFirst({
+        where: { settings: { path: ['username'], equals: identifier } },
+      });
 
   if (!user) {
     audit('LOGIN_FAILED', 'failure', null, { ...metadata, metadata: { reason: 'invalid_credentials' } });
-    throw authError('Email or password is incorrect.');
+    throw authError('Invalid email/username or password.');
   }
 
   const now = new Date();
@@ -205,38 +248,11 @@ async function login(credentials, metadata = {}) {
     user.settings?.authenticatorEnabled && user.settings?.authenticatorSecret
   );
   if (authenticatorEnabled || user.settings?.twoFactorEnabled === true) {
-    const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
-    if (!secret) {
-      throw authError('Two-factor authentication is unavailable.', 503, 'SERVICE_UNAVAILABLE');
-    }
     await prisma.user.update({
       where: { id: user.id },
       data: { passwordHash, failedLoginAttempts: 0, lockUntil: null },
     });
-    const [localPart, domain] = user.email.split('@');
-    const maskedEmail = localPart.length > 2
-      ? `${localPart.slice(0, 2)}***@${domain}`
-      : `***@${domain}`;
-
-    if (authenticatorEnabled) {
-      const challengeToken = jwt.sign(
-        { sub: user.id, purpose: 'totp_2fa' },
-        secret,
-        { expiresIn: '5m' }
-      );
-      audit('AUTHENTICATOR_CHALLENGE_SENT', 'success', user.id, metadata);
-      return { requiresTwoFactor: true, method: 'authenticator', challengeToken, email: maskedEmail };
-    }
-
-    const code = String(crypto.randomInt(100000, 1000000));
-    const challengeToken = jwt.sign(
-      { sub: user.id, purpose: 'email_2fa', codeHash: hashToken(code) },
-      secret,
-      { expiresIn: '5m' }
-    );
-    await emailService.sendTwoFactorCodeEmail(user.email, { userName: user.name, code });
-    audit('TWO_FACTOR_CHALLENGE_SENT', 'success', user.id, metadata);
-    return { requiresTwoFactor: true, method: 'email', challengeToken, email: maskedEmail };
+    return issueTwoFactorChallenge(user, metadata);
   }
 
   const session = await prisma.$transaction(async (tx) => {
@@ -436,7 +452,7 @@ async function handleOAuthLogin(provider, profile, metadata = {}) {
   }
 
   const email = normalizeEmail(profile.email);
-  const session = await prisma.$transaction(async (tx) => {
+  const outcome = await prisma.$transaction(async (tx) => {
     let account = await tx.oAuthAccount.findUnique({
       where: {
         provider_providerUserId: {
@@ -485,6 +501,21 @@ async function handleOAuthLogin(provider, profile, metadata = {}) {
       });
     }
 
+    const requiresTwoFactor = Boolean(
+      (user.settings?.authenticatorEnabled && user.settings?.authenticatorSecret) ||
+      user.settings?.twoFactorEnabled === true
+    );
+    if (requiresTwoFactor) {
+      user = await tx.user.update({
+        where: { id: user.id },
+        data: {
+          ...(!user.name && profile.name ? { name: profile.name } : {}),
+          ...(!user.avatarUrl && profile.avatarUrl ? { avatarUrl: profile.avatarUrl } : {}),
+        },
+      });
+      return { twoFactorUser: user };
+    }
+
     user = await tx.user.update({
       where: { id: user.id },
       data: {
@@ -493,14 +524,22 @@ async function handleOAuthLogin(provider, profile, metadata = {}) {
         ...(!user.avatarUrl && profile.avatarUrl ? { avatarUrl: profile.avatarUrl } : {}),
       },
     });
-    return createSession(user, metadata, tx);
+    const session = await createSession(user, metadata, tx);
+    return { session };
   }, AUTH_TRANSACTION_OPTIONS);
 
-  audit('OAUTH_LOGIN', 'success', session.user.id, {
+  if (outcome.twoFactorUser) {
+    return issueTwoFactorChallenge(outcome.twoFactorUser, {
+      ...metadata,
+      metadata: { provider },
+    });
+  }
+
+  audit('OAUTH_LOGIN', 'success', outcome.session.user.id, {
     ...metadata,
     metadata: { provider },
   });
-  return session;
+  return outcome.session;
 }
 
 async function requestPasswordReset(rawEmail, metadata = {}) {

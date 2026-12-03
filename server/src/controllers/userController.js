@@ -143,6 +143,57 @@ async function disableAuthenticator(req, res, next) {
   }
 }
 
+async function requestEmailTwoFactorChallenge(req, res, next) {
+  try {
+    const result = await userService.requestEmailTwoFactorChallenge(
+      req.user.sub,
+      req.body,
+      requestMetadata(req)
+    );
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function verifyEmailTwoFactorToggle(req, res, next) {
+  try {
+    const result = await userService.verifyEmailTwoFactorToggle(
+      req.user.sub,
+      req.body,
+      requestMetadata(req)
+    );
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function requestPasswordChangeEmailCode(req, res, next) {
+  try {
+    const result = await userService.requestPasswordChangeEmailCode(
+      req.user.sub,
+      requestMetadata(req)
+    );
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function changePassword(req, res, next) {
+  try {
+    const result = await userService.changePassword(
+      req.user.sub,
+      req.body,
+      requestMetadata(req)
+    );
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   getMe,
   updateMe,
@@ -155,4 +206,8 @@ module.exports = {
   setupAuthenticator,
   verifyAuthenticator,
   disableAuthenticator,
+  requestEmailTwoFactorChallenge,
+  verifyEmailTwoFactorToggle,
+  requestPasswordChangeEmailCode,
+  changePassword,
 };

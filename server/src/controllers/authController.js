@@ -114,11 +114,20 @@ async function logout(req, res, next) {
 async function oauthComplete(req, res, next) {
   try {
     const result = await authService.handleOAuthLogin(req.user.provider, req.user, requestMetadata(req));
-    setRefreshCookie(res, result.refreshToken);
     const callbackUrl = new URL(
       '/auth/callback',
       process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173'
     );
+    if (result?.requiresTwoFactor) {
+      callbackUrl.hash = new URLSearchParams({
+        requires_2fa: '1',
+        method: result.method || 'email',
+        challenge_token: result.challengeToken,
+        email: result.email || '',
+      }).toString();
+      return res.redirect(callbackUrl.toString());
+    }
+    setRefreshCookie(res, result.refreshToken);
     callbackUrl.hash = new URLSearchParams({ access_token: result.accessToken }).toString();
     return res.redirect(callbackUrl.toString());
   } catch (err) {

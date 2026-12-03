@@ -44,7 +44,7 @@ describe('authentication module (Login, SignUp, AuthLoading)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    expect(await screen.findByText('Invalid email address')).toBeTruthy();
+    expect(await screen.findByText('Email or username is required.')).toBeTruthy();
     expect(screen.getByText('Password is required.')).toBeTruthy();
     expect(authMocks.login).not.toHaveBeenCalled();
   });
@@ -66,7 +66,7 @@ describe('authentication module (Login, SignUp, AuthLoading)', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Close password recovery' }));
 
-    await user.type(screen.getByLabelText('Email address'), 'astha@example.com');
+    await user.type(screen.getByLabelText('Email or username'), 'astha@example.com');
     await user.type(screen.getByLabelText('Password'), 'secret');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
@@ -112,7 +112,7 @@ describe('authentication module (Login, SignUp, AuthLoading)', () => {
     );
 
     await user.type(screen.getByLabelText('Full name'), 'Astha Goswami');
-    await user.type(screen.getByLabelText('Email address'), 'astha@example.com');
+    await user.type(screen.getByLabelText('Email or username'), 'astha@example.com');
     await user.type(screen.getByLabelText('Password'), 'StrongPass123!');
     await user.type(screen.getByLabelText('Confirm password'), 'StrongPass123!');
     await user.click(
@@ -188,7 +188,7 @@ describe('authentication module (Login, SignUp, AuthLoading)', () => {
     );
 
     await user.type(screen.getByLabelText('Full name'), 'Astha Goswami');
-    await user.type(screen.getByLabelText('Email address'), 'astha@example.com');
+    await user.type(screen.getByLabelText('Email or username'), 'astha@example.com');
     await user.type(screen.getByLabelText('Password'), 'StrongPass123!');
     await user.type(screen.getByLabelText('Confirm password'), 'StrongPass123!');
     await user.click(

@@ -112,3 +112,23 @@ export async function disableAuthenticator() {
   const { data } = await api.delete('/users/me/authenticator');
   return data.data;
 }
+
+export async function requestEmailTwoFactorChallenge(action) {
+  const { data } = await api.post('/users/me/email-2fa/challenge', { action });
+  return data.data;
+}
+
+export async function verifyEmailTwoFactorToggle({ challengeToken, code }) {
+  const { data } = await api.post('/users/me/email-2fa/verify', { challengeToken, code });
+  return data.data;
+}
+
+export async function requestPasswordChangeEmailCode() {
+  const { data } = await api.post('/users/me/password/email-code');
+  return data.data;
+}
+
+export async function changeUserPassword(payload) {
+  const { data } = await api.post('/users/me/password', payload);
+  return data.data;
+}
