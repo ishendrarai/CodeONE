@@ -28,6 +28,7 @@ const registerSchema = Joi.object({
     .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/)
     .required(),
   timezone: timezoneSchema,
+  turnstileToken: Joi.string().trim().max(4096).allow('', null),
 }).oxor('handle', 'username');
 
 const loginSchema = Joi.object({
@@ -51,6 +52,7 @@ const loginSchema = Joi.object({
     }),
   username: Joi.string().trim().lowercase().min(2).max(100).pattern(/^[a-z0-9_.-]+$/),
   password: Joi.string().required(),
+  turnstileToken: Joi.string().trim().max(4096).allow('', null),
 }).or('email', 'username');
 
 const platformAccountSchema = Joi.object({

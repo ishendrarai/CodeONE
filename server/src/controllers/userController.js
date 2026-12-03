@@ -194,6 +194,15 @@ async function changePassword(req, res, next) {
   }
 }
 
+async function regenerateBackupCodes(req, res, next) {
+  try {
+    const result = await userService.regenerateBackupCodes(req.user.sub, requestMetadata(req));
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   getMe,
   updateMe,
@@ -208,6 +217,7 @@ module.exports = {
   disableAuthenticator,
   requestEmailTwoFactorChallenge,
   verifyEmailTwoFactorToggle,
+  regenerateBackupCodes,
   requestPasswordChangeEmailCode,
   changePassword,
 };

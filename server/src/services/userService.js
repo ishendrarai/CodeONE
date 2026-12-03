@@ -12,6 +12,7 @@ const { ERROR_CODES } = require('../utils/constants');
 const { userProfileUpdateSchema } = require('../utils/validators');
 const { hashPassword, verifyPassword } = require('../utils/password');
 const { generateTotpSecret, buildOtpAuthUrl, verifyTotpCode } = require('../utils/totp');
+const { generateBackupCodes, hashBackupCode } = require('../utils/backupCodes');
 const emailService = require('./emailService');
 const { logSecurityEvent } = require('./auditService');
 
@@ -56,11 +57,22 @@ function sanitizeUserSettings(user) {
   if (!user || !user.settings || typeof user.settings !== 'object' || Array.isArray(user.settings)) {
     return user;
   }
-  if (!Object.prototype.hasOwnProperty.call(user.settings, 'authenticatorSecret')) {
-    return user;
+  const { authenticatorSecret: _removedSecret, twoFactorBackupCodes, ...safeSettings } = user.settings;
+  if (Array.isArray(twoFactorBackupCodes)) {
+    safeSettings.backupCodesRemaining = twoFactorBackupCodes.length;
   }
-  const { authenticatorSecret: _removed, ...safeSettings } = user.settings;
   return { ...user, settings: safeSettings };
+}
+
+function ensureBackupCodesForSettings(currentSettings) {
+  if (Array.isArray(currentSettings.twoFactorBackupCodes) && currentSettings.twoFactorBackupCodes.length > 0) {
+    return { nextBackupCodeHashes: currentSettings.twoFactorBackupCodes, generatedPlaintext: null };
+  }
+  const generatedPlaintext = generateBackupCodes(8);
+  return {
+    nextBackupCodeHashes: generatedPlaintext.map(hashBackupCode),
+    generatedPlaintext,
+  };
 }
 
 async function getUserProfile(userId) {
@@ -218,6 +230,8 @@ async function verifyAndEnableAuthenticator(userId, { setupToken, code }, metada
       ? existing.settings
       : {};
 
+  const { nextBackupCodeHashes, generatedPlaintext } = ensureBackupCodesForSettings(currentSettings);
+
   await prisma.user.update({
     where: { id: userId },
     data: {
@@ -225,6 +239,7 @@ async function verifyAndEnableAuthenticator(userId, { setupToken, code }, metada
         ...currentSettings,
         authenticatorEnabled: true,
         authenticatorSecret: payload.secret,
+        twoFactorBackupCodes: nextBackupCodeHashes,
       },
     },
   });
@@ -238,7 +253,10 @@ async function verifyAndEnableAuthenticator(userId, { setupToken, code }, metada
     ...requestAuditMetadata(metadata),
   });
 
-  return { authenticatorEnabled: true };
+  return {
+    authenticatorEnabled: true,
+    ...(generatedPlaintext ? { backupCodes: generatedPlaintext } : {}),
+  };
 }
 
 async function disableAuthenticator(userId, metadata = {}) {
@@ -364,6 +382,13 @@ async function verifyEmailTwoFactorToggle(userId, { challengeToken, code }, meta
       ? existing.settings
       : {};
   const enabled = payload.action === 'enable';
+  let generatedPlaintext = null;
+  let nextBackupCodes = currentSettings.twoFactorBackupCodes;
+  if (enabled) {
+    const ensured = ensureBackupCodesForSettings(currentSettings);
+    nextBackupCodes = ensured.nextBackupCodeHashes;
+    generatedPlaintext = ensured.generatedPlaintext;
+  }
 
   await prisma.user.update({
     where: { id: userId },
@@ -371,6 +396,7 @@ async function verifyEmailTwoFactorToggle(userId, { challengeToken, code }, meta
       settings: {
         ...currentSettings,
         twoFactorEnabled: enabled,
+        ...(enabled ? { twoFactorBackupCodes: nextBackupCodes } : {}),
       },
     },
   });
@@ -384,7 +410,53 @@ async function verifyEmailTwoFactorToggle(userId, { challengeToken, code }, meta
     ...requestAuditMetadata(metadata),
   });
 
-  return { twoFactorEnabled: enabled };
+  return {
+    twoFactorEnabled: enabled,
+    ...(generatedPlaintext ? { backupCodes: generatedPlaintext } : {}),
+  };
+}
+
+async function regenerateBackupCodes(userId, metadata = {}) {
+  const existing = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { settings: true },
+  });
+  if (!existing) {
+    throw createServiceError('User not found.', 404, ERROR_CODES.NOT_FOUND);
+  }
+  const currentSettings =
+    existing.settings && typeof existing.settings === 'object' && !Array.isArray(existing.settings)
+      ? existing.settings
+      : {};
+  if (!currentSettings.twoFactorEnabled && !currentSettings.authenticatorEnabled) {
+    throw createServiceError(
+      'Enable Email 2FA or Google Authenticator before generating backup codes.',
+      400,
+      ERROR_CODES.VALIDATION_ERROR
+    );
+  }
+
+  const backupCodes = generateBackupCodes(8);
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      settings: {
+        ...currentSettings,
+        twoFactorBackupCodes: backupCodes.map(hashBackupCode),
+      },
+    },
+  });
+
+  await logSecurityEvent({
+    actorUserId: userId,
+    actorRole: 'user',
+    action: 'BACKUP_CODES_REGENERATED',
+    resourceType: 'user_settings',
+    resourceId: userId,
+    ...requestAuditMetadata(metadata),
+  });
+
+  return { backupCodes };
 }
 
 async function requestPasswordChangeEmailCode(userId, metadata = {}) {
@@ -856,6 +928,7 @@ module.exports = {
   disableAuthenticator,
   requestEmailTwoFactorChallenge,
   verifyEmailTwoFactorToggle,
+  regenerateBackupCodes,
   requestPasswordChangeEmailCode,
   changePassword,
 };

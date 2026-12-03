@@ -16,6 +16,8 @@ import {
   PasswordInput,
   PrimaryButton,
   SecondaryButton,
+  TurnstileWidget,
+  turnstileSiteKey,
 } from '../components/auth';
 import { useAuth } from '../context/AuthContext';
 
@@ -57,6 +59,8 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const [apiError, setApiError] = useState('');
   const [termsOpen, setTermsOpen] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const detectedTimezone = detectTimezone();
 
   const {
@@ -80,6 +84,10 @@ export default function RegisterPage() {
   }
 
   const onSubmit = async (values: RegisterFormValues) => {
+    if (turnstileSiteKey && !turnstileToken) {
+      setApiError('Please complete the Cloudflare verification before creating an account.');
+      return;
+    }
     setApiError('');
     try {
       await registerAccount({
@@ -87,12 +95,15 @@ export default function RegisterPage() {
         email: values.email,
         password: values.password,
         timezone: values.timezone,
+        ...(turnstileToken ? { turnstileToken } : {}),
       });
       navigate('/auth/loading', {
         replace: true,
         state: { from: '/onboarding', cancelTo: '/signup' },
       });
     } catch (error) {
+      setTurnstileToken('');
+      setTurnstileReset((prev) => prev + 1);
       const message =
         (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data
           ?.error?.message;
@@ -180,6 +191,12 @@ export default function RegisterPage() {
           <p className="text-[11px] text-[#586575]">
             Detected timezone: <span className="font-mono font-medium text-[#172333]">{detectedTimezone}</span> (editable in Settings)
           </p>
+
+          <TurnstileWidget
+            onVerify={setTurnstileToken}
+            onExpire={() => setTurnstileToken('')}
+            resetCounter={turnstileReset}
+          />
 
           <PrimaryButton
             type="submit"

@@ -66,6 +66,15 @@ api.interceptors.request.use(
       config.headers.set('Authorization', `Bearer ${accessToken}`);
     }
 
+    try {
+      const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (browserTz) {
+        config.headers.set('X-Timezone', browserTz);
+      }
+    } catch {
+      // ignore if Intl timezone is unavailable
+    }
+
     return config;
   },
   (error: unknown) => Promise.reject(error),
@@ -81,6 +90,8 @@ api.interceptors.response.use(
     const isExcludedAuthRequest =
       url.includes('/auth/login') ||
       url.includes('/auth/refresh') ||
+      url.includes('/auth/verify-2fa') ||
+      url.includes('/auth/resend-2fa') ||
       url.includes('/auth/2fa/verify') ||
       url.includes('/auth/register') ||
       url.includes('/auth/reset-password') ||

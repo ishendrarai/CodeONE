@@ -82,6 +82,15 @@ async function verifyTwoFactor(req, res, next) {
   }
 }
 
+async function resendTwoFactor(req, res, next) {
+  try {
+    const result = await authService.resendTwoFactorLogin(req.body, requestMetadata(req));
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 async function refresh(req, res, next) {
   try {
     const result = await authService.refreshSession(req.cookies?.[COOKIE_NAME], requestMetadata(req));
@@ -159,6 +168,7 @@ module.exports = {
   signup: register,
   login,
   verifyTwoFactor,
+  resendTwoFactor,
   refresh,
   logout,
   oauthComplete,

@@ -62,6 +62,7 @@ router.post(
   ),
   userController.verifyEmailTwoFactorToggle
 );
+router.post('/me/backup-codes/regenerate', userController.regenerateBackupCodes);
 router.post('/me/password/email-code', userController.requestPasswordChangeEmailCode);
 router.post(
   '/me/password',

@@ -14,7 +14,9 @@ const weaknessDetectionService = require('../services/weaknessDetectionService')
 
 async function getDashboard(req, res, next) {
   try {
-    const summary = await analyticsService.getDashboardSummary(req.user.sub);
+    const summary = await analyticsService.getDashboardSummary(req.user.sub, {
+      fallbackTimezone: req.get('x-timezone'),
+    });
     return res.status(200).json({ success: true, data: summary });
   } catch (err) {
     next(err);
@@ -29,6 +31,7 @@ async function getStreaks(req, res, next) {
     }
     const data = await streakService.getStreakSummary(req.user.sub, {
       year: year === undefined ? undefined : Number(year),
+      fallbackTimezone: req.get('x-timezone'),
     });
     return res.status(200).json({ success: true, data });
   } catch (err) {

@@ -31,6 +31,11 @@ export async function verifyTwoFactorCode({ challengeToken, code }) {
   return data.data;
 }
 
+export async function resendTwoFactorCode(challengeToken) {
+  const { data } = await api.post('/auth/resend-2fa', { challengeToken });
+  return data.data;
+}
+
 export async function logoutUser() {
   try {
     await api.post('/auth/logout');
@@ -47,8 +52,11 @@ export async function refreshSession() {
   return data.data;
 }
 
-export async function requestPasswordReset(email) {
-  const { data } = await api.post('/auth/forgot-password', { email });
+export async function requestPasswordReset(email, turnstileToken) {
+  const { data } = await api.post('/auth/forgot-password', {
+    email,
+    ...(turnstileToken ? { turnstileToken } : {}),
+  });
   return data.data;
 }
 

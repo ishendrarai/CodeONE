@@ -11,3 +11,4 @@ export { default as ProgressBar } from './ProgressBar';
 export { default as FormError } from './FormError';
 export { default as AuthFooter } from './AuthFooter';
 export { default as OAuthButtons } from './OAuthButtons';
+export { default as TurnstileWidget, turnstileSiteKey } from './TurnstileWidget';

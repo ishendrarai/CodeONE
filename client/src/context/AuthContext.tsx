@@ -29,12 +29,14 @@ export interface AuthUser {
 interface AuthCredentials {
   email: string;
   password: string;
+  turnstileToken?: string;
 }
 
 interface RegistrationData extends AuthCredentials {
   name: string;
   handle?: string;
   timezone?: string;
+  turnstileToken?: string;
 }
 
 export interface TwoFactorChallenge {

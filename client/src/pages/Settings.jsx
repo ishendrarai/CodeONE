@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,6 +19,7 @@ import {
   getActiveSessions,
   getSecurityActivity,
   getUserApiError,
+  regenerateBackupCodes,
   requestEmailTwoFactorChallenge,
   requestPasswordChangeEmailCode,
   revokeActiveSession,
@@ -101,6 +102,16 @@ export default function Settings() {
   const [email2faChallenge, setEmail2faChallenge] = useState(null);
   const [email2faCode, setEmail2faCode] = useState('');
   const [email2faBusy, setEmail2faBusy] = useState(false);
+  const [email2faCooldown, setEmail2faCooldown] = useState(0);
+  const [backupCodes, setBackupCodes] = useState(null);
+  const [backupCodesBusy, setBackupCodesBusy] = useState(false);
+  const [backupCodesCopied, setBackupCodesCopied] = useState(false);
+
+  useEffect(() => {
+    if (email2faCooldown <= 0) return undefined;
+    const timer = window.setTimeout(() => setEmail2faCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [email2faCooldown]);
   const [pwMethod, setPwMethod] = useState('old_password');
   const [pwChallenge, setPwChallenge] = useState(null);
   const [pwCode, setPwCode] = useState('');
@@ -108,6 +119,13 @@ export default function Settings() {
   const [pwNew, setPwNew] = useState('');
   const [pwConfirm, setPwConfirm] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
+  const [pwCooldown, setPwCooldown] = useState(0);
+
+  useEffect(() => {
+    if (pwCooldown <= 0) return undefined;
+    const timer = window.setTimeout(() => setPwCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [pwCooldown]);
   const [secretCopied, setSecretCopied] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const timezoneInputRef = useRef(null);
@@ -396,6 +414,7 @@ export default function Settings() {
                       const data = await requestEmailTwoFactorChallenge(action);
                       setEmail2faChallenge(data);
                       setEmail2faCode('');
+                      setEmail2faCooldown(30);
                       setFeedback(null);
                     } catch (err) {
                       setFeedback({
@@ -435,6 +454,10 @@ export default function Settings() {
                     await queryClient.invalidateQueries({ queryKey: ['users', 'me', user.id] });
                     setEmail2faChallenge(null);
                     setEmail2faCode('');
+                    setEmail2faCooldown(0);
+                    if (Array.isArray(res?.backupCodes) && res.backupCodes.length > 0) {
+                      setBackupCodes(res.backupCodes);
+                    }
                     setFeedback({
                       section: 'Two-Factor Authentication',
                       message: res?.twoFactorEnabled
@@ -472,10 +495,38 @@ export default function Settings() {
                   <Button
                     type="button"
                     variant="outline"
+                    disabled={email2faBusy || email2faCooldown > 0}
+                    onClick={async () => {
+                      setEmail2faBusy(true);
+                      setFeedback({ section: 'Two-Factor Authentication', pending: true });
+                      try {
+                        const data = await requestEmailTwoFactorChallenge(email2faChallenge.action);
+                        setEmail2faChallenge(data);
+                        setEmail2faCooldown(30);
+                        setFeedback({
+                          section: 'Two-Factor Authentication',
+                          message: `A new 6-digit code was sent to ${data.email}.`,
+                        });
+                      } catch (err) {
+                        setFeedback({
+                          section: 'Two-Factor Authentication',
+                          error: getUserApiError(err, 'Could not resend verification code.'),
+                        });
+                      } finally {
+                        setEmail2faBusy(false);
+                      }
+                    }}
+                  >
+                    {email2faCooldown > 0 ? `Resend (${email2faCooldown}s)` : 'Resend code'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
                     disabled={email2faBusy}
                     onClick={() => {
                       setEmail2faChallenge(null);
                       setEmail2faCode('');
+                      setEmail2faCooldown(0);
                       setFeedback(null);
                     }}
                   >
@@ -611,9 +662,12 @@ export default function Settings() {
                     setAuthBusy(true);
                     setFeedback({ section: 'Google Authenticator', pending: true });
                     try {
-                      await verifyAuthenticator({ setupToken: authSetup.setupToken, code: trimmed });
+                      const res = await verifyAuthenticator({ setupToken: authSetup.setupToken, code: trimmed });
                       setAuthSetup(null);
                       setAuthCode('');
+                      if (Array.isArray(res?.backupCodes) && res.backupCodes.length > 0) {
+                        setBackupCodes(res.backupCodes);
+                      }
                       await queryClient.invalidateQueries({ queryKey: ['users', 'me', user.id] });
                       setFeedback({ section: 'Google Authenticator', message: 'Google Authenticator enabled.' });
                     } catch (err) {
@@ -663,6 +717,127 @@ export default function Settings() {
               <Alert variant="destructive">{feedback.error}</Alert>
             )}
           </Card>
+
+          {(settings?.twoFactorEnabled || settings?.authenticatorEnabled || backupCodes) && (
+            <Card hover={false} className="space-y-4 p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="font-semibold">2FA Recovery Backup Codes</h2>
+                    <span className="rounded-full border border-app-border bg-app-bg px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
+                      {settings?.backupCodesRemaining ?? 0} remaining
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm text-ink-secondary">
+                    Use any single-use 8-character backup code to sign in if you lose access to your email or authenticator app.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={backupCodesBusy}
+                  onClick={async () => {
+                    setBackupCodesBusy(true);
+                    setFeedback({ section: 'Backup Codes', pending: true });
+                    try {
+                      const res = await regenerateBackupCodes();
+                      setBackupCodes(res?.backupCodes || []);
+                      await queryClient.invalidateQueries({ queryKey: ['users', 'me', user.id] });
+                      setFeedback({
+                        section: 'Backup Codes',
+                        message: 'New backup codes generated. Save them in a safe place; old codes are invalidated.',
+                      });
+                    } catch (err) {
+                      setFeedback({
+                        section: 'Backup Codes',
+                        error: getUserApiError(err, 'Could not regenerate backup codes.'),
+                      });
+                    } finally {
+                      setBackupCodesBusy(false);
+                    }
+                  }}
+                >
+                  Regenerate Backup Codes
+                </Button>
+              </div>
+
+              {Array.isArray(backupCodes) && backupCodes.length > 0 && (
+                <div className="space-y-3 rounded-lg border border-app-border bg-app-bg p-4">
+                  <p className="text-xs font-medium text-ink">
+                    Save these one-time recovery codes now — they will not be shown again:
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {backupCodes.map((code) => (
+                      <code
+                        key={code}
+                        className="rounded border border-app-border bg-app-card px-2.5 py-1.5 text-center font-mono text-xs text-ink"
+                      >
+                        {code}
+                      </code>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(backupCodes.join('\n'));
+                        setBackupCodesCopied(true);
+                        setTimeout(() => setBackupCodesCopied(false), 2000);
+                      }}
+                    >
+                      {backupCodesCopied ? 'Copied all' : 'Copy all codes'}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const accountLabel = profile.data?.email || user?.email || 'CodeONE Account';
+                        const content = [
+                          'CodeONE — 2FA Recovery Backup Codes',
+                          `Account: ${accountLabel}`,
+                          `Generated: ${new Date().toISOString()}`,
+                          '',
+                          'Each code can be used once if you lose access to your email or authenticator app:',
+                          '',
+                          ...backupCodes.map((code, idx) => `${idx + 1}. ${code}`),
+                          '',
+                        ].join('\n');
+                        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.download = 'codeone-2fa-backup-codes.txt';
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                        URL.revokeObjectURL(url);
+                      }}
+                    >
+                      Download .txt
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setBackupCodes(null)}
+                    >
+                      Done
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {feedback?.section === 'Backup Codes' && feedback.message && (
+                <p role="status" className="text-sm text-verdict-ac">{feedback.message}</p>
+              )}
+              {feedback?.section === 'Backup Codes' && feedback.error && (
+                <Alert variant="destructive">{feedback.error}</Alert>
+              )}
+            </Card>
+          )}
 
           <Card hover={false} className="space-y-4 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -719,6 +894,7 @@ export default function Settings() {
                       const data = await requestPasswordChangeEmailCode();
                       setPwChallenge(data);
                       setPwCode('');
+                      setPwCooldown(30);
                       setFeedback(null);
                     } catch (err) {
                       setFeedback({
@@ -789,16 +965,46 @@ export default function Settings() {
                       Enter the 6-digit code sent to <span className="font-medium text-ink">{pwChallenge.email}</span>.
                     </p>
                     <Field label="6-digit verification code" id="pw-email-code">
-                      <Input
-                        id="pw-email-code"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        placeholder="123456"
-                        value={pwCode}
-                        onChange={(e) => setPwCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        className="w-40 text-center font-mono tracking-widest"
-                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                          id="pw-email-code"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder="123456"
+                          value={pwCode}
+                          onChange={(e) => setPwCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          className="w-40 text-center font-mono tracking-widest"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={pwBusy || pwCooldown > 0}
+                          onClick={async () => {
+                            setPwBusy(true);
+                            setFeedback({ section: 'Reset Password', pending: true });
+                            try {
+                              const data = await requestPasswordChangeEmailCode();
+                              setPwChallenge(data);
+                              setPwCooldown(30);
+                              setFeedback({
+                                section: 'Reset Password',
+                                message: `A new 6-digit code was sent to ${data.email}.`,
+                              });
+                            } catch (err) {
+                              setFeedback({
+                                section: 'Reset Password',
+                                error: getUserApiError(err, 'Could not resend verification code.'),
+                              });
+                            } finally {
+                              setPwBusy(false);
+                            }
+                          }}
+                        >
+                          {pwCooldown > 0 ? `Resend (${pwCooldown}s)` : 'Resend code'}
+                        </Button>
+                      </div>
                     </Field>
                   </div>
                 )}

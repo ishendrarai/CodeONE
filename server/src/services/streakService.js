@@ -116,12 +116,13 @@ function buildYearlyHeatmap(dailyCounts, year) {
   return result;
 }
 
-async function getStreakActivity(userId, timezone, now) {
+async function getStreakActivity(userId, timezone, now, fallbackTimezone) {
   if (timezone === undefined) {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { settings: true } });
     timezone = user?.settings?.timezone;
   }
-  const resolvedTimezone = isValidTimezone(timezone) ? timezone : 'UTC';
+  const effectiveTimezone = timezone || fallbackTimezone;
+  const resolvedTimezone = isValidTimezone(effectiveTimezone) ? effectiveTimezone : 'UTC';
   const formatDate = createDateFormatter(resolvedTimezone);
   const dailyCounts = await getAcceptedDatesForUser(userId, formatDate, now);
   return { timezone: resolvedTimezone, localDate: formatDate(now), dailyCounts };
@@ -137,8 +138,8 @@ async function getYearlyHeatmap(userId, year, timezone) {
   return buildYearlyHeatmap(dailyCounts, year ?? Number(localDate.slice(0, 4)));
 }
 
-async function getStreakSummary(userId, { year, timezone, now = new Date() } = {}) {
-  const activity = await getStreakActivity(userId, timezone, now);
+async function getStreakSummary(userId, { year, timezone, fallbackTimezone, now = new Date() } = {}) {
+  const activity = await getStreakActivity(userId, timezone, now, fallbackTimezone);
   return {
     ...summarizeStreak(activity.dailyCounts, activity.localDate),
     heatmap: buildYearlyHeatmap(activity.dailyCounts, year ?? Number(activity.localDate.slice(0, 4))),

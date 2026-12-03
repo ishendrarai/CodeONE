@@ -10,6 +10,7 @@ const prisma = require('../config/database');
 const emailService = require('./emailService');
 const { hashPassword, verifyPassword } = require('../utils/password');
 const { verifyTotpCode } = require('../utils/totp');
+const { consumeBackupCode } = require('../utils/backupCodes');
 const {
   signAccessToken,
   generateRefreshToken,
@@ -283,23 +284,44 @@ async function verifyTwoFactorLogin({ challengeToken, code }, metadata = {}) {
     throw authError('Invalid verification challenge.', 401, 'INVALID_CREDENTIALS');
   }
 
-  if (payload.purpose === 'totp_2fa') {
+  let usedBackupCode = false;
+  let updatedSettingsForBackup = null;
+
+  const trimmedCode = String(code || '').trim();
+  const isSixDigit = /^\d{6}$/.test(trimmedCode);
+
+  if (payload.purpose === 'totp_2fa' && isSixDigit) {
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
       select: { id: true, settings: true },
     });
-    if (!user?.settings?.authenticatorEnabled || !verifyTotpCode(user.settings?.authenticatorSecret, code)) {
+    if (!user?.settings?.authenticatorEnabled || !verifyTotpCode(user.settings?.authenticatorSecret, trimmedCode)) {
       audit('AUTHENTICATOR_FAILED', 'failure', payload.sub, metadata);
       throw authError('Invalid authenticator code.', 401, 'INVALID_CREDENTIALS');
     }
-  } else if (payload.purpose === 'email_2fa' && payload.codeHash) {
-    const submittedHash = hashToken(String(code || '').trim());
+  } else if (payload.purpose === 'email_2fa' && payload.codeHash && isSixDigit) {
+    const submittedHash = hashToken(trimmedCode);
     const expectedBuf = Buffer.from(String(payload.codeHash), 'hex');
     const submittedBuf = Buffer.from(submittedHash, 'hex');
     if (expectedBuf.length !== submittedBuf.length || !crypto.timingSafeEqual(expectedBuf, submittedBuf)) {
       audit('TWO_FACTOR_FAILED', 'failure', payload.sub, metadata);
       throw authError('Invalid verification code.', 401, 'INVALID_CREDENTIALS');
     }
+  } else if (payload.purpose === 'totp_2fa' || payload.purpose === 'email_2fa') {
+    const user = await prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: { id: true, settings: true },
+    });
+    const { matched, remainingHashes } = consumeBackupCode(user?.settings?.twoFactorBackupCodes, trimmedCode);
+    if (!matched) {
+      audit('TWO_FACTOR_FAILED', 'failure', payload.sub, metadata);
+      throw authError('Invalid verification or backup code.', 401, 'INVALID_CREDENTIALS');
+    }
+    usedBackupCode = true;
+    updatedSettingsForBackup = {
+      ...(user?.settings && typeof user.settings === 'object' ? user.settings : {}),
+      twoFactorBackupCodes: remainingHashes,
+    };
   } else {
     throw authError('Invalid verification challenge.', 401, 'INVALID_CREDENTIALS');
   }
@@ -307,13 +329,54 @@ async function verifyTwoFactorLogin({ challengeToken, code }, metadata = {}) {
   const session = await prisma.$transaction(async (tx) => {
     const updatedUser = await tx.user.update({
       where: { id: payload.sub },
-      data: { lastLogin: new Date() },
+      data: {
+        lastLogin: new Date(),
+        ...(updatedSettingsForBackup ? { settings: updatedSettingsForBackup } : {}),
+      },
     });
     return createSession(updatedUser, metadata, tx);
   }, AUTH_TRANSACTION_OPTIONS);
 
-  audit('TWO_FACTOR_LOGIN', 'success', payload.sub, metadata);
+  audit(usedBackupCode ? 'BACKUP_CODE_USED' : 'TWO_FACTOR_LOGIN', 'success', payload.sub, metadata);
   return session;
+}
+
+async function resendTwoFactorLogin({ challengeToken }, metadata = {}) {
+  const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
+  if (!secret) {
+    throw authError('Two-factor authentication is unavailable.', 503, 'SERVICE_UNAVAILABLE');
+  }
+
+  let payload;
+  try {
+    payload = jwt.verify(String(challengeToken || ''), secret);
+  } catch {
+    throw authError('Verification session expired. Please sign in again.', 401, 'INVALID_CREDENTIALS');
+  }
+
+  if (!payload || payload.purpose !== 'email_2fa' || !payload.sub) {
+    throw authError('Resend is only available for email verification.', 400, 'VALIDATION_ERROR');
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: payload.sub },
+    select: { id: true, name: true, email: true },
+  });
+  if (!user) {
+    throw authError('User not found.', 404, 'NOT_FOUND');
+  }
+
+  const [localPart, domain] = user.email.split('@');
+  const maskedEmail = localPart.length > 2 ? `${localPart.slice(0, 2)}***@${domain}` : `***@${domain}`;
+  const code = String(crypto.randomInt(100000, 1000000));
+  const nextChallengeToken = jwt.sign(
+    { sub: user.id, purpose: 'email_2fa', codeHash: hashToken(code) },
+    secret,
+    { expiresIn: '5m' }
+  );
+  await emailService.sendTwoFactorCodeEmail(user.email, { userName: user.name, code });
+  audit('TWO_FACTOR_CHALLENGE_RESENT', 'success', user.id, metadata);
+  return { requiresTwoFactor: true, method: 'email', challengeToken: nextChallengeToken, email: maskedEmail };
 }
 
 async function refreshSession(rawRefreshToken, metadata = {}) {
@@ -623,6 +686,7 @@ module.exports = {
   register,
   login,
   verifyTwoFactorLogin,
+  resendTwoFactorLogin,
   refreshSession,
   logout,
   handleOAuthLogin,

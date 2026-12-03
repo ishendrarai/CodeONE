@@ -23,7 +23,7 @@ function getIsoWeekLabel(date) {
   return `W${weekNo}`;
 }
 
-async function getDashboardSummary(userId) {
+async function getDashboardSummary(userId, options = {}) {
   const [user, accounts, submissions, solvedUserProblems, ratingHistory, upcomingContests] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -84,7 +84,8 @@ async function getDashboardSummary(userId) {
   ]);
 
   const streak = await streakService.getStreakSummary(userId, {
-    timezone: user?.settings?.timezone ?? 'UTC',
+    timezone: user?.settings?.timezone,
+    fallbackTimezone: options.fallbackTimezone,
   });
 
   const solvedProblemIds = new Set();

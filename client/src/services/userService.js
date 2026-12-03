@@ -132,3 +132,8 @@ export async function changeUserPassword(payload) {
   const { data } = await api.post('/users/me/password', payload);
   return data.data;
 }
+
+export async function regenerateBackupCodes() {
+  const { data } = await api.post('/users/me/backup-codes/regenerate');
+  return data.data;
+}

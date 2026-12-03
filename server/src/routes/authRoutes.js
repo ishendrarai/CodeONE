@@ -14,6 +14,7 @@ const Joi = require('joi');
 const { registerSchema, loginSchema } = require('../utils/validators');
 const configurePassport = require('../config/passport');
 const { createOAuthState, validateOAuthState } = require('../middleware/oauthState');
+const { verifyTurnstile } = require('../middleware/turnstileMiddleware');
 
 const passport = configurePassport();
 
@@ -40,26 +41,45 @@ function requireOAuthConfiguration(provider) {
   };
 }
 
-router.post('/signup', authLimiter, validate(registerSchema), authController.signup);
-router.post('/register', authLimiter, validate(registerSchema), authController.register);
-router.post('/login', authLimiter, validate(loginSchema), authController.login);
+router.post('/signup', authLimiter, verifyTurnstile, validate(registerSchema), authController.signup);
+router.post('/register', authLimiter, verifyTurnstile, validate(registerSchema), authController.register);
+router.post('/login', authLimiter, verifyTurnstile, validate(loginSchema), authController.login);
 router.post(
   '/verify-2fa',
   authLimiter,
   validate(
     Joi.object({
       challengeToken: Joi.string().trim().min(10).required(),
-      code: Joi.string().trim().pattern(/^\d{6}$/).required(),
+      code: Joi.string()
+        .trim()
+        .pattern(/^(\d{6}|[A-Za-z0-9]{4}-?[A-Za-z0-9]{4})$/)
+        .required(),
     })
   ),
   authController.verifyTwoFactor
+);
+router.post(
+  '/resend-2fa',
+  authLimiter,
+  validate(
+    Joi.object({
+      challengeToken: Joi.string().trim().min(10).required(),
+    })
+  ),
+  authController.resendTwoFactor
 );
 router.post('/refresh', refreshLimiter, authController.refresh);
 router.post('/logout', refreshLimiter, authController.logout);
 router.post(
   '/forgot-password',
   authLimiter,
-  validate(Joi.object({ email: Joi.string().trim().email().required() })),
+  verifyTurnstile,
+  validate(
+    Joi.object({
+      email: Joi.string().trim().email().required(),
+      turnstileToken: Joi.string().trim().max(4096).allow('', null),
+    })
+  ),
   authController.forgotPassword
 );
 router.post(

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { LogIn, X } from 'lucide-react';
 import { useForm } from 'react-hook-form';
@@ -15,9 +15,11 @@ import {
   PasswordInput,
   PrimaryButton,
   SecondaryButton,
+  TurnstileWidget,
+  turnstileSiteKey,
 } from '../components/auth';
 import { useAuth } from '../context/AuthContext';
-import { requestPasswordReset } from '../services/authService';
+import { requestPasswordReset, resendTwoFactorCode } from '../services/authService';
 import { loginSchema, type LoginInput } from '../schemas/auth.schema';
 
 const recoverySchema = z.object({
@@ -69,6 +71,23 @@ export default function LoginPage() {
   } | null>(() => locationState?.twoFactorChallenge ?? null);
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [verifying2FA, setVerifying2FA] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(() =>
+    locationState?.twoFactorChallenge && locationState.twoFactorChallenge.method !== 'authenticator'
+      ? 30
+      : 0,
+  );
+  const [resending2FA, setResending2FA] = useState(false);
+  const [resendNotice, setResendNotice] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const [recoveryTurnstileToken, setRecoveryTurnstileToken] = useState('');
+  const [recoveryTurnstileReset, setRecoveryTurnstileReset] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const timer = window.setTimeout(() => setResendCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   const {
     register,
@@ -90,9 +109,15 @@ export default function LoginPage() {
 
   const onSubmit = async (values: LoginInput) => {
     if (isSubmitting) return;
+    if (turnstileSiteKey && !turnstileToken) {
+      setApiError('Please complete the Cloudflare verification before signing in.');
+      return;
+    }
     setApiError('');
     try {
-      const res = await login(values);
+      const res = await login(
+        turnstileToken ? { ...values, turnstileToken } : values,
+      );
       if (res && 'requiresTwoFactor' in res && res.requiresTwoFactor) {
         setTwoFactorChallenge({
           challengeToken: res.challengeToken,
@@ -100,6 +125,8 @@ export default function LoginPage() {
           method: res.method || 'email',
         });
         setTwoFactorCode('');
+        setResendNotice('');
+        setResendCooldown(res.method === 'authenticator' ? 0 : 30);
         return;
       }
       navigate('/auth/loading', {
@@ -107,6 +134,8 @@ export default function LoginPage() {
         state: { from: locationState?.from || '/dashboard', cancelTo: '/login' },
       });
     } catch (error) {
+      setTurnstileToken('');
+      setTurnstileReset((prev) => prev + 1);
       const message =
         (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data
           ?.error?.message;
@@ -118,11 +147,12 @@ export default function LoginPage() {
     event.preventDefault();
     if (!twoFactorChallenge || verifying2FA) return;
     const trimmed = twoFactorCode.trim();
-    if (!/^\d{6}$/.test(trimmed)) {
-      setApiError('Enter the 6-digit verification code sent to your email.');
+    if (!/^(\d{6}|[A-Za-z0-9]{4}-?[A-Za-z0-9]{4})$/.test(trimmed)) {
+      setApiError('Enter a 6-digit verification code or an 8-character backup code.');
       return;
     }
     setApiError('');
+    setResendNotice('');
     setVerifying2FA(true);
     try {
       await verifyTwoFactor(twoFactorChallenge.challengeToken, trimmed);
@@ -140,12 +170,42 @@ export default function LoginPage() {
     }
   };
 
+  const onResend2FACode = async () => {
+    if (!twoFactorChallenge || twoFactorChallenge.method === 'authenticator' || resendCooldown > 0 || resending2FA) {
+      return;
+    }
+    setApiError('');
+    setResendNotice('');
+    setResending2FA(true);
+    try {
+      const res = await resendTwoFactorCode(twoFactorChallenge.challengeToken);
+      setTwoFactorChallenge({
+        challengeToken: res.challengeToken,
+        email: res.email || twoFactorChallenge.email,
+        method: 'email',
+      });
+      setResendCooldown(30);
+      setResendNotice(`A new 6-digit code was sent to ${res.email || twoFactorChallenge.email}.`);
+    } catch (error) {
+      const message =
+        (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data
+          ?.error?.message;
+      setApiError(message || 'Could not resend verification code. Please sign in again.');
+    } finally {
+      setResending2FA(false);
+    }
+  };
+
   const onRecoverySubmit = async ({ email }: { email: string }) => {
+    if (turnstileSiteKey && !recoveryTurnstileToken) {
+      setRecoveryError('Please complete the Cloudflare verification before requesting a reset link.');
+      return;
+    }
     setRecoveryError('');
     setRecoveryNotice('');
     setRecoveryDevUrl('');
     try {
-      const res = await requestPasswordReset(email);
+      const res = await requestPasswordReset(email, recoveryTurnstileToken);
       setRecoveryNotice(
         res?.message || 'If an account with that email exists, a password reset link has been sent.',
       );
@@ -153,6 +213,8 @@ export default function LoginPage() {
         setRecoveryDevUrl(res.devResetUrl);
       }
     } catch (error) {
+      setRecoveryTurnstileToken('');
+      setRecoveryTurnstileReset((prev) => prev + 1);
       const message =
         (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data
           ?.error?.message;
@@ -190,20 +252,47 @@ export default function LoginPage() {
 
             <FormInput
               id="two-factor-code"
-              label="6-digit verification code"
-              inputMode="numeric"
+              label="Verification or backup code"
               autoComplete="one-time-code"
-              maxLength={6}
-              placeholder="123456"
+              maxLength={9}
+              placeholder="123456 or A1B2-C3D4"
               value={twoFactorCode}
-              onChange={(event) => setTwoFactorCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+              onChange={(event) =>
+                setTwoFactorCode(event.target.value.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 9))
+              }
             />
+
+            {resendNotice && (
+              <p role="status" className="text-xs font-medium text-[#0F766E]">
+                {resendNotice}
+              </p>
+            )}
+
+            {twoFactorChallenge.method !== 'authenticator' && (
+              <div className="flex items-center justify-between text-xs text-[#586575]">
+                <span>Didn&apos;t receive the code?</span>
+                <button
+                  type="button"
+                  onClick={onResend2FACode}
+                  disabled={resendCooldown > 0 || resending2FA}
+                  className="font-medium text-[#0875DF] hover:underline disabled:cursor-not-allowed disabled:text-[#8A99A8]"
+                >
+                  {resending2FA
+                    ? 'Sending...'
+                    : resendCooldown > 0
+                      ? `Resend code (${resendCooldown}s)`
+                      : 'Resend code'}
+                </button>
+              </div>
+            )}
 
             <div className="grid gap-2 sm:grid-cols-2">
               <SecondaryButton
                 onClick={() => {
                   setTwoFactorChallenge(null);
                   setTwoFactorCode('');
+                  setResendNotice('');
+                  setResendCooldown(0);
                   setApiError('');
                 }}
               >
@@ -251,6 +340,12 @@ export default function LoginPage() {
                   </button>
                 </div>
               </div>
+
+              <TurnstileWidget
+                onVerify={setTurnstileToken}
+                onExpire={() => setTurnstileToken('')}
+                resetCounter={turnstileReset}
+              />
 
               <PrimaryButton
                 type="submit"
@@ -330,6 +425,11 @@ export default function LoginPage() {
                 type="email"
                 error={recoveryForm.formState.errors.email?.message}
                 {...recoveryForm.register('email')}
+              />
+              <TurnstileWidget
+                onVerify={setRecoveryTurnstileToken}
+                onExpire={() => setRecoveryTurnstileToken('')}
+                resetCounter={recoveryTurnstileReset}
               />
               <div className="grid gap-2 sm:grid-cols-2">
                 <SecondaryButton onClick={() => setRecoveryOpen(false)}>Close</SecondaryButton>
