@@ -58,7 +58,7 @@ describe('Dashboard Page', () => {
     );
 
     expect(screen.getByText(/Welcome back, Ish/i)).toBeInTheDocument();
-    expect(screen.getByText('365-Day Activity Heatmap')).toBeInTheDocument();
+    expect(screen.getByText('Yearly Activity Heatmap')).toBeInTheDocument();
     expect(screen.getByText('Problem Difficulty')).toBeInTheDocument();
     expect(screen.getByText('dp')).toBeInTheDocument();
   });
