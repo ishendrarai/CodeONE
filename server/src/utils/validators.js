@@ -104,6 +104,11 @@ const userProfileUpdateSchema = Joi.object({
   name: Joi.string().trim().min(1).max(100),
   avatarUrl: Joi.string().uri().allow(null, ''),
   settings: Joi.object({
+    username: Joi.string()
+      .trim()
+      .lowercase()
+      .pattern(/^[a-z0-9_]{3,24}$/)
+      .allow('', null),
     timezone: Joi.string().trim().max(64),
     theme: Joi.string().valid('light', 'dark', 'system'),
     dailyGoal: Joi.number().integer().min(1).max(50),

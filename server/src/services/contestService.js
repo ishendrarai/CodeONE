@@ -6,6 +6,7 @@
  * Interaction: Invoked by contestController and contestRefresh job.
  */
 
+const axios = require('axios');
 const prisma = require('../config/database');
 const adapterRegistry = require('../integrations/adapters');
 
@@ -71,14 +72,75 @@ async function setContestReminder(userId, contestId, enabled) {
   });
 }
 
-async function refreshContestCalendar() {
-  const contests = await adapterRegistry.getAdapter('codeforces').fetchContests();
-  const now = Date.now();
-  const activeContests = contests.filter(
-    (contest) =>
-      contest.startTime instanceof Date &&
-      contest.startTime.getTime() + contest.durationSeconds * 1000 > now,
+async function fetchCodeChefContests() {
+  const { data } = await axios.get('https://www.codechef.com/api/list/contests/all', { timeout: 8000 });
+  const raw = [...(data?.present_contests || []), ...(data?.future_contests || [])];
+  return raw
+    .filter((c) => c && c.contest_code && c.contest_start_date_iso)
+    .map((c) => ({
+      externalId: String(c.contest_code),
+      platform: 'codechef',
+      name: String(c.contest_name || c.contest_code),
+      startTime: new Date(c.contest_start_date_iso),
+      durationSeconds: (Number(c.contest_duration) || 0) * 60,
+      url: `https://www.codechef.com/${encodeURIComponent(c.contest_code)}`,
+      source: 'codechef_api',
+    }));
+}
+
+async function fetchLeetCodeContests() {
+  const { data } = await axios.post(
+    'https://leetcode.com/graphql',
+    { query: '{ topTwoContests { title titleSlug startTime duration } }' },
+    { headers: { 'Content-Type': 'application/json' }, timeout: 8000 },
   );
+  const raw = data?.data?.topTwoContests || [];
+  return raw
+    .filter((c) => c && c.titleSlug && typeof c.startTime === 'number')
+    .map((c) => ({
+      externalId: String(c.titleSlug),
+      platform: 'leetcode',
+      name: String(c.title || c.titleSlug),
+      startTime: new Date(c.startTime * 1000),
+      durationSeconds: Number(c.duration) || 5400,
+      url: `https://leetcode.com/contest/${encodeURIComponent(c.titleSlug)}`,
+      source: 'leetcode_graphql',
+    }));
+}
+
+async function refreshContestCalendar() {
+  const sources = [
+    { name: 'codeforces', fetch: () => adapterRegistry.getAdapter('codeforces').fetchContests() },
+    { name: 'atcoder', fetch: () => adapterRegistry.getAdapter('atcoder').fetchContests() },
+    { name: 'codechef', fetch: fetchCodeChefContests },
+    { name: 'leetcode', fetch: fetchLeetCodeContests },
+  ];
+
+  const results = await Promise.allSettled(sources.map((s) => s.fetch()));
+  const contests = [];
+  results.forEach((result, idx) => {
+    if (result.status === 'fulfilled' && Array.isArray(result.value)) {
+      contests.push(...result.value);
+    } else if (result.status === 'rejected') {
+      console.warn(`[ContestService] Failed to fetch ${sources[idx].name} contests:`, result.reason?.message || result.reason);
+    }
+  });
+
+  const now = Date.now();
+  const MAX_DURATION_SECONDS = 30 * 24 * 60 * 60; // Exclude permanent practice archives (>30 days)
+  const activeContests = contests
+    .filter(
+      (contest) =>
+        contest.startTime instanceof Date &&
+        !Number.isNaN(contest.startTime.getTime()) &&
+        contest.durationSeconds > 0 &&
+        contest.durationSeconds <= MAX_DURATION_SECONDS &&
+        contest.startTime.getTime() + contest.durationSeconds * 1000 > now,
+    )
+    .map((contest) => ({
+      ...contest,
+      durationSeconds: Math.min(Math.floor(contest.durationSeconds), 2147483647),
+    }));
 
   for (const contest of activeContests) {
     await prisma.contest.upsert({

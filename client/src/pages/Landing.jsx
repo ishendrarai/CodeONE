@@ -95,7 +95,8 @@ export default function Landing() {
       </header>
 
       {/* Hero Section */}
-      <Hero />
+      <main id="main-content">
+        <Hero />
 
       {/* Platform Marquee */}
       <div id="platforms" className="scroll-mt-20">
@@ -139,6 +140,7 @@ export default function Landing() {
           </div>
         </div>
       </section>
+      </main>
 
       {/* Footer */}
       <Footer />

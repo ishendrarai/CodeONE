@@ -33,7 +33,10 @@ export default function HowItWorks() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {STEPS.map((s) => (
             <Card key={s.step} className="p-6 relative bg-white">
-              <span className="font-mono text-3xl font-bold text-ink-muted/30 absolute top-5 right-5">
+              <span
+                aria-hidden="true"
+                className="font-mono text-3xl font-bold text-ink-secondary/25 select-none absolute top-5 right-5"
+              >
                 {s.step}
               </span>
               <div className="h-7 w-7 rounded-lg bg-ink text-white font-mono text-xs flex items-center justify-center font-bold mb-4">

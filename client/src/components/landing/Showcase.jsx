@@ -30,7 +30,7 @@ export default function Showcase() {
         <Card className="p-6 space-y-3 bg-white">
           <div className="flex items-center justify-between pb-3 border-b border-app-border">
             <span className="text-xs font-semibold text-ink">Upcoming Contests (Live Pacing)</span>
-            <span className="text-[10px] font-mono text-verdict-ac font-bold">Auto-Synced</span>
+            <span className="text-[10px] font-mono text-emerald-700 font-bold">Auto-Synced</span>
           </div>
 
           <div className="p-3.5 border border-app-border rounded-xl bg-app-bg flex items-center justify-between">
@@ -43,7 +43,7 @@ export default function Showcase() {
             </div>
             <div className="text-right">
               <span className="font-mono text-xs font-bold text-accent">In 4h 52m</span>
-              <p className="text-[10px] text-verdict-ac font-medium">Registered</p>
+              <p className="text-[10px] text-emerald-700 font-medium">Registered</p>
             </div>
           </div>
 

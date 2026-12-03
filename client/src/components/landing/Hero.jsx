@@ -5,8 +5,14 @@ import { ArrowRight, Flame, Trophy, CheckCircle, Sparkles } from 'lucide-react';
 import Button from '../ui/Button';
 import Card from '../ui/Card';
 import Badge from '../ui/Badge';
+import { useAuth } from '../../context/AuthContext';
 
 export default function Hero() {
+  const { user } = useAuth();
+  const publicHandle =
+    user?.settings?.username ||
+    (user?.name ? user.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') : '') ||
+    'demo';
   return (
     <section className="relative pt-24 pb-20 px-6 overflow-hidden">
       <div className="relative max-w-5xl mx-auto text-center z-10">
@@ -56,9 +62,9 @@ export default function Hero() {
               Explore Live Demo
             </Button>
           </Link>
-          <Link to="/u/karan_cp">
+          <Link to={`/u/${encodeURIComponent(publicHandle)}`}>
             <Button size="lg" variant="secondary">
-              View Public Card (@karan_cp)
+              View Public Card
             </Button>
           </Link>
         </motion.div>
@@ -97,13 +103,13 @@ export default function Hero() {
                 <p className="font-mono text-[10px] uppercase text-ink-muted">Problems Solved</p>
                 <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 mt-1">
                   <span className="font-mono text-xl font-bold text-ink">979</span>
-                  <span className="font-mono text-[11px] text-verdict-ac font-medium">+14 this wk</span>
+                  <span className="font-mono text-[11px] text-emerald-700 font-medium">+14 this wk</span>
                 </div>
               </div>
               <div className="p-3 bg-app-bg border border-app-border rounded-xl">
                 <p className="font-mono text-[10px] uppercase text-ink-muted">CF Rating</p>
                 <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 mt-1">
-                  <span className="font-mono text-xl font-bold text-[#1890FF]">1,782</span>
+                  <span className="font-mono text-xl font-bold text-[#0052CC]">1,782</span>
                   <span className="font-mono text-[11px] text-ink-muted">CM Target</span>
                 </div>
               </div>

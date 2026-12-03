@@ -85,7 +85,7 @@ export default function Sidebar() {
       {/* Bottom Pinned User Profile & Settings */}
       <div className="p-2 border-t border-app-border space-y-0.5 bg-white">
         <NavLink
-          to={`/u/${DEMO_USER.handle}`}
+          to={`/u/${user?.settings?.username || DEMO_USER.handle}`}
           className={({ isActive }) =>
             `flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
               isActive

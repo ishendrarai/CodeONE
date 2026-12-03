@@ -91,6 +91,23 @@ async function updateUserSettings(userId, updateData, metadata = {}) {
     data.avatarUrl = value.avatarUrl === '' ? null : value.avatarUrl;
   }
   if (value.settings !== undefined) {
+    if (value.settings.username !== undefined) {
+      const normalizedUsername = value.settings.username ? String(value.settings.username).trim().toLowerCase() : null;
+      if (normalizedUsername) {
+        const duplicate = await prisma.user.findFirst({
+          where: {
+            id: { not: userId },
+            settings: { path: ['username'], equals: normalizedUsername },
+          },
+          select: { id: true },
+        });
+        if (duplicate) {
+          throw createServiceError('That username is already taken.', 409, ERROR_CODES.CONFLICT);
+        }
+      }
+      value.settings.username = normalizedUsername;
+    }
+
     const currentSettings =
       existing.settings && typeof existing.settings === 'object' && !Array.isArray(existing.settings)
         ? existing.settings

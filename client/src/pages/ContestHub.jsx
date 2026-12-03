@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Bell, BellRing, ExternalLink, Search } from 'lucide-react';
+import { ArrowUpDown, Bell, BellRing, ExternalLink, Search } from 'lucide-react';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
@@ -37,19 +37,29 @@ export default function ContestHub() {
   const [platformFilter, setPlatformFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [remindedOnly, setRemindedOnly] = useState(false);
+  const [sortOrder, setSortOrder] = useState('asc');
   const [feedback, setFeedback] = useState('');
+
+  const sortedByEarliest = useMemo(
+    () => [...contests].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()),
+    [contests],
+  );
 
   const filteredContests = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return contests.filter((contest) => {
+    const list = sortedByEarliest.filter((contest) => {
       const platform = contest.platform.toLowerCase();
       if (platformFilter !== 'all' && platform !== platformFilter) return false;
       if (remindedOnly && !contest.isReminded) return false;
       return !query || `${contest.name} ${contest.platform}`.toLowerCase().includes(query);
     });
-  }, [contests, platformFilter, search, remindedOnly]);
+    return sortOrder === 'desc' ? [...list].reverse() : list;
+  }, [sortedByEarliest, platformFilter, search, remindedOnly, sortOrder]);
 
-  const nextContest = contests.find((contest) => new Date(contest.startTime).getTime() > Date.now());
+  const nextContest = useMemo(() => {
+    const now = Date.now();
+    return sortedByEarliest.find((contest) => new Date(contest.startTime).getTime() > now);
+  }, [sortedByEarliest]);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local time';
 
   function toggleReminder(contest) {
@@ -61,6 +71,25 @@ export default function ContestHub() {
         onSuccess: () => setFeedback(enabled ? 'Reminder enabled.' : 'Reminder removed.'),
         onError: () => setFeedback('Could not update reminder. Please try again.'),
       },
+    );
+  }
+
+  function renderReminderButton(contest) {
+    return (
+      <button
+        type="button"
+        aria-pressed={!!contest.isReminded}
+        onClick={() => toggleReminder(contest)}
+        disabled={reminderMutation.isPending}
+        className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors disabled:opacity-60 ${
+          contest.isReminded
+            ? 'border-accent-border bg-accent-subtle text-accent'
+            : 'border-app-border bg-white text-ink-secondary hover:bg-app-hover'
+        }`}
+      >
+        {contest.isReminded ? <BellRing size={14} /> : <Bell size={14} />}
+        {contest.isReminded ? 'Reminded' : 'Remind Me'}
+      </button>
     );
   }
 
@@ -91,11 +120,14 @@ export default function ContestHub() {
                   durationSeconds={nextContest.durationSeconds}
                 />
               </div>
-              {nextContest.url && (
-                <a href={nextContest.url} target="_blank" rel="noopener noreferrer">
-                  <Button size="sm" rightIcon={<ExternalLink size={12} />}>Open contest</Button>
-                </a>
-              )}
+              <div className="flex items-center gap-2">
+                {renderReminderButton(nextContest)}
+                {nextContest.url && (
+                  <a href={nextContest.url} target="_blank" rel="noopener noreferrer">
+                    <Button size="sm" rightIcon={<ExternalLink size={12} />}>Open contest</Button>
+                  </a>
+                )}
+              </div>
             </div>
           </div>
         </Card>
@@ -134,17 +166,32 @@ export default function ContestHub() {
             />
           </label>
         </div>
-        <label htmlFor="contests-reminded-only" className="inline-flex items-center gap-2 text-xs text-ink-secondary">
-          <input
-            id="contests-reminded-only"
-            name="remindedOnly"
-            type="checkbox"
-            checked={remindedOnly}
-            onChange={(event) => setRemindedOnly(event.target.checked)}
-            className="rounded border-app-border text-accent focus:ring-accent"
-          />
-          Reminded only
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label htmlFor="contests-reminded-only" className="inline-flex items-center gap-2 text-xs text-ink-secondary">
+            <input
+              id="contests-reminded-only"
+              name="remindedOnly"
+              type="checkbox"
+              checked={remindedOnly}
+              onChange={(event) => setRemindedOnly(event.target.checked)}
+              className="rounded border-app-border text-accent focus:ring-accent"
+            />
+            Reminded only
+          </label>
+          <label htmlFor="contests-sort-order" className="inline-flex items-center gap-2 text-xs text-ink-secondary">
+            <ArrowUpDown size={13} aria-hidden="true" className="text-ink-muted" />
+            <span>Sort by:</span>
+            <select
+              id="contests-sort-order"
+              value={sortOrder}
+              onChange={(event) => setSortOrder(event.target.value)}
+              className="h-8 rounded-lg border border-app-border bg-white px-2.5 text-xs font-medium text-ink outline-none focus:border-accent"
+            >
+              <option value="asc">Earliest to Latest</option>
+              <option value="desc">Latest to Earliest</option>
+            </select>
+          </label>
+        </div>
       </section>
 
       {feedback && (
@@ -187,20 +234,7 @@ export default function ContestHub() {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      aria-pressed={!!contest.isReminded}
-                      onClick={() => toggleReminder(contest)}
-                      disabled={reminderMutation.isPending}
-                      className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors disabled:opacity-60 ${
-                        contest.isReminded
-                          ? 'border-accent-border bg-accent-subtle text-accent'
-                          : 'border-app-border bg-white text-ink-secondary hover:bg-app-hover'
-                      }`}
-                    >
-                      {contest.isReminded ? <BellRing size={14} /> : <Bell size={14} />}
-                      {contest.isReminded ? 'Reminded' : 'Remind Me'}
-                    </button>
+                    {renderReminderButton(contest)}
                     {contest.url && (
                       <a
                         href={contest.url}

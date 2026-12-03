@@ -46,7 +46,7 @@ export function getDifficultyBadgeClass(difficulty) {
     case 'easy':
       return 'bg-difficulty-easy-bg text-difficulty-easy border-green-200';
     case 'medium':
-      return 'bg-difficulty-medium-bg text-difficulty-medium border-amber-200';
+      return 'bg-amber-50 text-amber-700 border-amber-200';
     case 'hard':
       return 'bg-difficulty-hard-bg text-difficulty-hard border-red-200';
     default:

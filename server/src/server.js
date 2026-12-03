@@ -13,6 +13,7 @@ const prisma = require('./config/database');
 const redisClient = require('./config/redis');
 const { startContestRefreshJob } = require('./jobs/contestRefresh');
 const { startSyncScheduler, stopSyncScheduler } = require('./jobs/syncScheduler');
+const { startEmailScheduler, stopEmailScheduler } = require('./jobs/emailScheduler');
 
 const PORT = process.env.PORT || 5000;
 const REQUIRED_ENV_VARS = ['DATABASE_URL', 'JWT_SECRET', 'JWT_REFRESH_SECRET', 'COOKIE_SECRET'];
@@ -34,6 +35,7 @@ async function bootstrap() {
       console.log('[Database] PostgreSQL connected successfully.');
       startContestRefreshJob();
       startSyncScheduler();
+      startEmailScheduler();
     } catch (dbErr) {
       console.warn('[Database Notice] PostgreSQL not reachable on local port 5432.');
       console.warn('[Database Notice] API server will run with mock/unconnected state until PostgreSQL is started.');
@@ -48,6 +50,7 @@ async function bootstrap() {
     const gracefulShutdown = async (signal) => {
       console.log(`\n[Server] Received ${signal}. Draining connections and shutting down gracefully...`);
       stopSyncScheduler();
+      stopEmailScheduler();
       server.close(async () => {
         console.log('[Server] HTTP connections closed.');
         try {

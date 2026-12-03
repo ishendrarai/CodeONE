@@ -8,8 +8,8 @@ export default function DifficultyChart({ data = { easy: 0, medium: 0, hard: 0 }
   const total = easy + medium + hard;
 
   const chartData = [
-    { name: 'Easy', count: easy, percentage: total > 0 ? Math.round((easy / total) * 100) : 0, color: '#16A34A' },
-    { name: 'Medium', count: medium, percentage: total > 0 ? Math.round((medium / total) * 100) : 0, color: '#D97706' },
+    { name: 'Easy', count: easy, percentage: total > 0 ? Math.round((easy / total) * 100) : 0, color: '#15803D' },
+    { name: 'Medium', count: medium, percentage: total > 0 ? Math.round((medium / total) * 100) : 0, color: '#B45309' },
     { name: 'Hard', count: hard, percentage: total > 0 ? Math.round((hard / total) * 100) : 0, color: '#DC2626' },
   ];
 
@@ -18,9 +18,18 @@ export default function DifficultyChart({ data = { easy: 0, medium: 0, hard: 0 }
   return (
     <div className="flex flex-col items-center gap-5 sm:flex-row sm:justify-between sm:gap-6">
       {/* Donut Chart with Centered Total */}
-      <div className="relative w-44 h-44 shrink-0">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
+      <div
+        className="relative w-44 h-44 shrink-0"
+        role="img"
+        aria-label={
+          total > 0
+            ? `Difficulty breakdown: ${easy} Easy, ${medium} Medium, ${hard} Hard`
+            : 'No solved problems yet'
+        }
+      >
+        <div aria-hidden="true" className="w-full h-full">
+          <ResponsiveContainer width="100%" height="100%">
+          <PieChart accessibilityLayer={false}>
             <Pie
               data={pieData}
               innerRadius={52}
@@ -47,8 +56,9 @@ export default function DifficultyChart({ data = { easy: 0, medium: 0, hard: 0 }
                 }}
               />
             )}
-          </PieChart>
-        </ResponsiveContainer>
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
           <span className="font-mono text-2xl font-bold text-ink leading-none">{total}</span>
           <span className="font-mono text-[10px] uppercase text-ink-muted mt-0.5">Solved</span>

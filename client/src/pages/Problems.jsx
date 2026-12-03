@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Search,
   Bookmark,
@@ -23,7 +24,32 @@ const STATUS_OPTIONS = [
   { value: 'solved', label: 'Solved' },
 ];
 
+const TAG_OPTIONS = [
+  { value: 'dp', label: 'DP' },
+  { value: 'greedy', label: 'Greedy' },
+  { value: 'math', label: 'Math' },
+  { value: 'mathematics', label: 'Mathematics' },
+  { value: 'graphs', label: 'Graphs' },
+  { value: 'trees', label: 'Trees' },
+  { value: 'binary search', label: 'Binary Search' },
+  { value: 'data structures', label: 'Data Structures' },
+  { value: 'constructive algorithms', label: 'Constructive' },
+  { value: 'brute force', label: 'Brute Force' },
+  { value: 'bitmasks', label: 'Bitmasks' },
+  { value: 'strings', label: 'Strings' },
+  { value: 'arrays', label: 'Arrays' },
+  { value: 'algorithms', label: 'Algorithms' },
+  { value: 'fundamentals', label: 'Fundamentals' },
+  { value: 'geometry', label: 'Geometry' },
+  { value: 'implementation', label: 'Implementation' },
+  { value: 'number theory', label: 'Number Theory' },
+  { value: 'combinatorics', label: 'Combinatorics' },
+  { value: 'sorting', label: 'Sorting' },
+  { value: 'games', label: 'Games' },
+];
+
 export default function Problems() {
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentTab = searchParams.get('tab') || 'all';
 
@@ -31,9 +57,11 @@ export default function Problems() {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
+  const [debouncedSearch, setDebouncedSearch] = useState(searchQuery);
   const [selectedPlatform, setSelectedPlatform] = useState('all');
   const [selectedDifficulty, setSelectedDifficulty] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
+  const [selectedTag, setSelectedTag] = useState('all');
   const [bookmarkedOnly, setBookmarkedOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
@@ -54,10 +82,11 @@ export default function Problems() {
     try {
       const res = await fetchCatalogueProblems({
         tab: currentTab,
-        search: searchQuery,
+        search: debouncedSearch,
         platform: selectedPlatform,
         difficulty: selectedDifficulty,
         status: selectedStatus,
+        tags: selectedTag !== 'all' ? selectedTag : undefined,
         bookmarked: bookmarkedOnly,
         page,
         limit: 20,
@@ -74,13 +103,21 @@ export default function Problems() {
     }
   }, [
     currentTab,
-    searchQuery,
+    debouncedSearch,
     selectedPlatform,
     selectedDifficulty,
     selectedStatus,
+    selectedTag,
     bookmarkedOnly,
     page,
   ]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   useEffect(() => {
     loadProblems();
@@ -124,6 +161,7 @@ export default function Problems() {
     );
     try {
       await updateUserProblem(problem.id, { status: nextStatus });
+      queryClient.invalidateQueries({ queryKey: ['analytics'] });
     } catch (err) {
       setProblems((prev) =>
         prev.map((p) => (p.id === problem.id ? { ...p, status: prevStatus } : p))
@@ -239,6 +277,25 @@ export default function Problems() {
           >
             <option value="all">All Statuses</option>
             {STATUS_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            id="problems-tag-filter"
+            name="tag"
+            aria-label="Filter by tag"
+            value={selectedTag}
+            onChange={(e) => {
+              setPage(1);
+              setSelectedTag(e.target.value);
+            }}
+            className="h-9 px-3 rounded-lg border border-app-border bg-white text-xs font-mono text-ink focus:outline-none focus:border-accent"
+          >
+            <option value="all">All Tags</option>
+            {TAG_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>

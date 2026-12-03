@@ -244,6 +244,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ...current,
       name: profile.name,
       avatarUrl: profile.avatarUrl,
+      settings: profile.settings ?? current.settings,
     } : current);
   }, []);
 

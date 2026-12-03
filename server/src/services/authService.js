@@ -376,7 +376,12 @@ async function handleOAuthLogin(provider, profile, metadata = {}) {
       } else {
         user = await tx.user.update({
           where: { id: user.id },
-          data: { [providerField]: String(profile.providerUserId), emailVerified: true },
+          data: {
+            [providerField]: String(profile.providerUserId),
+            emailVerified: true,
+            ...(!user.name && profile.name ? { name: profile.name } : {}),
+            ...(!user.avatarUrl && profile.avatarUrl ? { avatarUrl: profile.avatarUrl } : {}),
+          },
         });
       }
 
@@ -389,7 +394,14 @@ async function handleOAuthLogin(provider, profile, metadata = {}) {
       });
     }
 
-    user = await tx.user.update({ where: { id: user.id }, data: { lastLogin: new Date() } });
+    user = await tx.user.update({
+      where: { id: user.id },
+      data: {
+        lastLogin: new Date(),
+        ...(!user.name && profile.name ? { name: profile.name } : {}),
+        ...(!user.avatarUrl && profile.avatarUrl ? { avatarUrl: profile.avatarUrl } : {}),
+      },
+    });
     return createSession(user, metadata, tx);
   }, AUTH_TRANSACTION_OPTIONS);
 

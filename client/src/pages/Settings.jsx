@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ExternalLink } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert } from '../components/primitives/alert';
 import { Button } from '../components/primitives/button';
@@ -110,12 +111,29 @@ export default function Settings() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const name = form.get('name').trim();
+    const rawUsername = String(form.get('username') || '').trim();
     if (!name) {
       setFeedback({ section: 'Profile', error: 'Enter your full name.' });
       return;
     }
-    save('Profile', { name, avatarUrl: form.get('avatarUrl').trim() || null });
+    if (rawUsername && !/^[a-zA-Z0-9_]{3,24}$/.test(rawUsername)) {
+      setFeedback({
+        section: 'Profile',
+        error: 'Username must be 3–24 characters using letters, numbers, or underscores.',
+      });
+      return;
+    }
+    save('Profile', {
+      name,
+      avatarUrl: form.get('avatarUrl').trim() || null,
+      settings: { username: rawUsername ? rawUsername.toLowerCase() : null },
+    });
   }
+
+  const publicHandle =
+    profile.data?.settings?.username ||
+    (profile.data?.name || user?.name || 'me').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') ||
+    'me';
 
   function autoDetectTimezone() {
     const detected = detectBrowserTimezone();
@@ -225,9 +243,37 @@ export default function Settings() {
                 <Input id="profile-email" type="email" readOnly value={profile.data.email} className="bg-app-bg" />
               </Field>
             </div>
-            <Field label="Avatar URL" id="profile-avatar">
-              <Input id="profile-avatar" name="avatarUrl" type="url" autoComplete="url" defaultValue={profile.data.avatarUrl || ''} />
-            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Username"
+                id="profile-username"
+                hint="3–24 characters: letters, numbers, or underscores. Used for your Public Card URL."
+              >
+                <Input
+                  id="profile-username"
+                  name="username"
+                  autoComplete="username"
+                  maxLength={24}
+                  placeholder="e.g. aryan_cp"
+                  defaultValue={profile.data.settings?.username || ''}
+                />
+              </Field>
+              <Field label="Avatar URL" id="profile-avatar">
+                <Input id="profile-avatar" name="avatarUrl" type="url" autoComplete="url" defaultValue={profile.data.avatarUrl || ''} />
+              </Field>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-app-border bg-app-bg px-3.5 py-2.5">
+              <div className="text-xs text-ink-secondary">
+                Public Card URL:{' '}
+                <span className="font-mono font-medium text-ink">/u/{publicHandle}</span>
+              </div>
+              <Link to={`/u/${encodeURIComponent(publicHandle)}`}>
+                <Button type="button" variant="outline" size="sm">
+                  <ExternalLink size={13} className="mr-1.5" />
+                  View Public Card
+                </Button>
+              </Link>
+            </div>
           </SettingsForm>
 
           <SettingsForm title="Timezone" action="Save timezone" onSubmit={saveTimezone} pending={update.isPending} feedback={feedback} noValidate>

@@ -198,4 +198,20 @@ describe('authentication module (Login, SignUp, AuthLoading)', () => {
 
     expect(await screen.findByText('An account with this email already exists.')).toBeTruthy();
   });
+
+  it('opens and closes the Terms and Conditions modal from RegisterPage', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <RegisterPage />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Terms and Conditions' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('1. Account & Workspace Usage')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });

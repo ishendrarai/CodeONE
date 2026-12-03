@@ -95,17 +95,23 @@ export default function Analytics() {
         <Card className="p-5 bg-white space-y-4">
           <h2 className="text-sm font-semibold text-ink">Verdict Breakdown</h2>
           {totalSubmissions > 0 ? (
-            <div className="h-64 flex items-center justify-center">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={verdictData} dataKey="count" nameKey="name" innerRadius={50} outerRadius={80}>
-                    {verdictData.map((entry) => (
-                      <Cell key={entry.name} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
+            <div
+              className="h-64 flex items-center justify-center"
+              role="img"
+              aria-label={`Verdict breakdown: ${verdictData.map((d) => `${d.name} ${d.count}`).join(', ')}`}
+            >
+              <div aria-hidden="true" className="w-full h-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart accessibilityLayer={false}>
+                    <Pie data={verdictData} dataKey="count" nameKey="name" innerRadius={50} outerRadius={80}>
+                      {verdictData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           ) : (
             <p className="text-xs text-ink-secondary py-12 text-center">No submissions synced yet.</p>

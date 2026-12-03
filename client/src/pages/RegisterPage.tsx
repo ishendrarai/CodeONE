@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { UserPlus } from 'lucide-react';
+import { UserPlus, X } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
@@ -15,6 +15,7 @@ import {
   OAuthButtons,
   PasswordInput,
   PrimaryButton,
+  SecondaryButton,
 } from '../components/auth';
 import { useAuth } from '../context/AuthContext';
 
@@ -55,6 +56,8 @@ export default function RegisterPage() {
   const { register: registerAccount, isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
   const [apiError, setApiError] = useState('');
+  const [termsOpen, setTermsOpen] = useState(false);
+  const detectedTimezone = detectTimezone();
 
   const {
     register,
@@ -68,7 +71,7 @@ export default function RegisterPage() {
       password: '',
       confirmPassword: '',
       acceptedRepresentativeData: false,
-      timezone: detectTimezone(),
+      timezone: detectedTimezone,
     },
   });
 
@@ -143,6 +146,9 @@ export default function RegisterPage() {
             error={errors.password?.message}
             {...register('password')}
           />
+          <p className="text-[11px] text-[#586575]">
+            Use 12+ characters with uppercase, lowercase, a number, and a symbol.
+          </p>
 
           <PasswordInput
             id="confirmPassword"
@@ -158,6 +164,22 @@ export default function RegisterPage() {
             error={errors.acceptedRepresentativeData?.message}
             {...register('acceptedRepresentativeData')}
           />
+
+          <p className="text-[11px] text-[#586575]">
+            By creating an account, you agree to our{' '}
+            <button
+              type="button"
+              onClick={() => setTermsOpen(true)}
+              className="rounded font-medium text-[#0875DF] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0875DF]"
+            >
+              Terms and Conditions
+            </button>
+            .
+          </p>
+
+          <p className="text-[11px] text-[#586575]">
+            Detected timezone: <span className="font-mono font-medium text-[#172333]">{detectedTimezone}</span> (editable in Settings)
+          </p>
 
           <PrimaryButton
             type="submit"
@@ -179,7 +201,66 @@ export default function RegisterPage() {
         </p>
       </AuthCard>
 
-      <AuthFooter text="Authentication and email delivery require implementation." />
+      <AuthFooter text="Protected by Argon2id hashing and rotating HttpOnly session cookies." />
+
+      {termsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="terms-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#172333]/40 px-4"
+        >
+          <AuthCard className="space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="terms-title" className="text-lg font-bold text-[#172333]">
+                  Terms and Conditions
+                </h2>
+                <p className="text-xs text-[#586575]">
+                  CodeONE workspace terms, data handling, and usage guidelines.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close terms and conditions"
+                onClick={() => setTermsOpen(false)}
+                className="rounded p-1 text-[#586575] hover:text-[#172333] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0875DF]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-64 space-y-3 overflow-y-auto rounded-lg border border-[#CBDCE8] bg-[#F8FBFE] p-3.5 text-xs leading-relaxed text-[#334155]">
+              <div>
+                <h3 className="font-semibold text-[#172333]">1. Account &amp; Workspace Usage</h3>
+                <p>
+                  You are responsible for keeping your login credentials secure. CodeONE provides personal analytics, contest tracking, and practice tools for individual competitive programming use.
+                </p>
+              </div>
+              <div>
+                <h3 className="font-semibold text-[#172333]">2. Representative Data &amp; Platform Syncing</h3>
+                <p>
+                  Some workspace views may display representative sample data until you link and sync your external competitive programming handles. Linked handles are synced using public profile endpoints.
+                </p>
+              </div>
+              <div>
+                <h3 className="font-semibold text-[#172333]">3. Privacy &amp; Security</h3>
+                <p>
+                  Passwords are hashed with Argon2id and sessions use rotating HttpOnly cookies. OAuth sign-in via Google or GitHub only accesses your verified email, display name, and avatar.
+                </p>
+              </div>
+              <div>
+                <h3 className="font-semibold text-[#172333]">4. Data Control &amp; Deletion</h3>
+                <p>
+                  You can export your workspace data or permanently delete your account at any time from Settings.
+                </p>
+              </div>
+            </div>
+
+            <SecondaryButton onClick={() => setTermsOpen(false)}>Close</SecondaryButton>
+          </AuthCard>
+        </div>
+      )}
     </main>
   );
 }

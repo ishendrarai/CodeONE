@@ -3,8 +3,10 @@ import { useLocation, Link } from 'react-router-dom';
 import { Search, RefreshCw, Bell, User, Check, ExternalLink } from 'lucide-react';
 import Kbd from '../ui/Kbd';
 import { DEMO_USER } from '../../data/mockUser';
+import { useAuth } from '../../context/AuthContext';
 
 export default function Topbar({ onOpenCommandPalette }) {
+  const { user } = useAuth();
   const location = useLocation();
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncDone, setSyncDone] = useState(false);
@@ -81,7 +83,7 @@ export default function Topbar({ onOpenCommandPalette }) {
 
         {/* Public Card Link */}
         <Link
-          to={`/u/${DEMO_USER.handle}`}
+          to={`/u/${user?.settings?.username || DEMO_USER.handle}`}
           title="View public profile card"
           className="p-1.5 text-ink-muted hover:text-ink rounded-lg hover:bg-app-hover transition-colors"
         >

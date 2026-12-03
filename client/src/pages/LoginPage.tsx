@@ -114,17 +114,12 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-app-bg px-4 py-8">
-      <Link to="/" className="text-base font-bold tracking-tight text-accent">
-        CodeONE
-      </Link>
+    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-[#EFF8FF] px-4 py-8">
+      <BrandLogo size="lg" />
       <AuthCard className="space-y-5">
-        <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-5">
-          <BrandLogo size="md" className="mt-1 shrink-0" />
-          <div className="space-y-1">
-            <h1 className="text-[22px] font-bold tracking-tight text-[#172333]">Welcome back</h1>
-            <p className="text-sm text-[#586575]">Sign in to continue your practice workspace.</p>
-          </div>
+        <header className="space-y-1.5 text-center">
+          <h1 className="text-[22px] font-bold tracking-tight text-[#172333]">Welcome back</h1>
+          <p className="text-sm text-[#586575]">Sign in to continue your practice workspace.</p>
         </header>
 
         {locationState?.signOutIncomplete && (
@@ -184,14 +179,14 @@ export default function LoginPage() {
       <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs text-[#586575]">
         <span>New to CodeONE?</span>
         <Link
-          to="/signup"
+          to="/register"
           className="inline-flex h-8 items-center justify-center rounded-lg border border-[#CBDCE8] bg-[#EFF7FD] px-3.5 text-xs font-medium text-[#172333] transition-colors hover:bg-[#E2F0FB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0875DF]"
         >
           Create an account
         </Link>
       </div>
 
-      <AuthFooter text="Authentication flows are represented for product planning. OAuth and password delivery require implementation." />
+      <AuthFooter text="Protected by Argon2id hashing and rotating HttpOnly session cookies." />
 
       {recoveryOpen && (
         <div

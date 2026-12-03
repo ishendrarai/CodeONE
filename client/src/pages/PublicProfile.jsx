@@ -17,6 +17,7 @@ export default function PublicProfile() {
   const [copied, setCopied] = useState(false);
 
   const displayName = user?.name || handle || 'CodeONE User';
+  const displayUsername = user?.settings?.username || handle;
   const initials = displayName
     .split(' ')
     .map((part) => part[0])
@@ -60,7 +61,12 @@ export default function PublicProfile() {
               </div>
 
               <div className="space-y-1">
-                <h1 className="text-xl font-bold text-ink">{displayName}</h1>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-xl font-bold text-ink">{displayName}</h1>
+                  {displayUsername && (
+                    <span className="text-xs font-mono text-ink-muted">@{displayUsername}</span>
+                  )}
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {accounts.map((acc) => (
                     <Badge key={acc.id} variant="accent" size="xs">

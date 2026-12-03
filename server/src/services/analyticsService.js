@@ -24,7 +24,7 @@ function getIsoWeekLabel(date) {
 }
 
 async function getDashboardSummary(userId) {
-  const [user, accounts, submissions, ratingHistory, upcomingContests] = await Promise.all([
+  const [user, accounts, submissions, solvedUserProblems, ratingHistory, upcomingContests] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { settings: true },
@@ -56,6 +56,21 @@ async function getDashboardSummary(userId) {
       },
       orderBy: { submittedAt: 'desc' },
     }),
+    prisma.userProblem?.findMany
+      ? prisma.userProblem.findMany({
+          where: { userId, status: 'solved' },
+          include: {
+            problem: {
+              include: {
+                problemTags: {
+                  include: { tag: { select: { name: true } } },
+                },
+              },
+            },
+          },
+          orderBy: { solvedAt: 'desc' },
+        })
+      : Promise.resolve([]),
     prisma.ratingHistory.findMany({
       where: { platformAccount: { userId } },
       include: { platformAccount: { select: { platformName: true } } },
@@ -120,6 +135,46 @@ async function getDashboardSummary(userId) {
     }
   }
 
+  const manualSolvedEntries = [];
+  for (const up of solvedUserProblems || []) {
+    if (!up.problemId || solvedProblemIds.has(up.problemId)) continue;
+    solvedProblemIds.add(up.problemId);
+    verdictCounts.ac += 1;
+
+    const diff = up.problem?.difficulty;
+    if (diff === 'easy') difficultyBreakdown.easy += 1;
+    else if (diff === 'medium') difficultyBreakdown.medium += 1;
+    else if (diff === 'hard') difficultyBreakdown.hard += 1;
+
+    const solvedAt = up.solvedAt || new Date();
+    const weekLabel = getIsoWeekLabel(new Date(solvedAt));
+    weeklyMap.set(weekLabel, (weeklyMap.get(weekLabel) || 0) + 1);
+
+    const platform = up.problem?.platform || 'codeforces';
+    if (!platformSolvedSets.has(platform)) platformSolvedSets.set(platform, new Set());
+    platformSolvedSets.get(platform).add(up.problemId);
+
+    const tags = up.problem?.problemTags?.map((pt) => pt.tag?.name).filter(Boolean) || [];
+    for (const tagName of tags) {
+      const entry = topicStatsMap.get(tagName) || { topic: tagName, solvedIds: new Set(), attempts: 0 };
+      entry.attempts += 1;
+      entry.solvedIds.add(up.problemId);
+      topicStatsMap.set(tagName, entry);
+    }
+
+    manualSolvedEntries.push({
+      id: `manual-${up.id}`,
+      problemTitle: up.problem?.title || up.problem?.problemId || 'Solved problem',
+      problemUrl: up.problem?.url || null,
+      difficulty: up.problem?.difficulty || null,
+      difficultyRating: up.problem?.difficultyRating || null,
+      platform,
+      verdict: 'ACCEPTED',
+      language: null,
+      submittedAt: solvedAt,
+    });
+  }
+
   const platformBreakdown = {};
   for (const acc of accounts) {
     platformBreakdown[acc.platformName] = {
@@ -142,7 +197,7 @@ async function getDashboardSummary(userId) {
     .sort((a, b) => b.solved - a.solved)
     .slice(0, 12);
 
-  const totalSubmissions = submissions.length;
+  const totalSubmissions = submissions.length + manualSolvedEntries.length;
   const verdictBreakdown = [
     { name: 'Accepted (AC)', count: verdictCounts.ac, color: '#16A34A' },
     { name: 'Wrong Answer (WA)', count: verdictCounts.wa, color: '#DC2626' },
@@ -165,20 +220,26 @@ async function getDashboardSummary(userId) {
     }));
 
   const weeklyVelocity = [...weeklyMap.entries()]
-    .slice(-9)
+    .slice(0, 9)
+    .reverse()
     .map(([week, solved]) => ({ week, solved }));
 
-  const recentSubmissions = submissions.slice(0, 10).map((sub) => ({
-    id: sub.id,
-    problemTitle: sub.problem?.title || sub.externalId,
-    problemUrl: sub.problem?.url || null,
-    difficulty: sub.problem?.difficulty || null,
-    difficultyRating: sub.problem?.difficultyRating || null,
-    platform: sub.platformAccount?.platformName || 'codeforces',
-    verdict: sub.verdict,
-    language: sub.language,
-    submittedAt: sub.submittedAt,
-  }));
+  const recentSubmissions = [
+    ...submissions.slice(0, 10).map((sub) => ({
+      id: sub.id,
+      problemTitle: sub.problem?.title || sub.externalId,
+      problemUrl: sub.problem?.url || null,
+      difficulty: sub.problem?.difficulty || null,
+      difficultyRating: sub.problem?.difficultyRating || null,
+      platform: sub.platformAccount?.platformName || 'codeforces',
+      verdict: sub.verdict,
+      language: sub.language,
+      submittedAt: sub.submittedAt,
+    })),
+    ...manualSolvedEntries.slice(0, 10),
+  ]
+    .sort((a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime())
+    .slice(0, 10);
 
   return {
     totalSolved: solvedProblemIds.size,

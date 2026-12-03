@@ -19,6 +19,7 @@ function createRateLimiter(options = {}) {
     windowMs,
     limit,
     skipSuccessfulRequests: Boolean(options.skipSuccessfulRequests),
+    ...(typeof options.skip === 'function' ? { skip: options.skip } : {}),
     ...(typeof options.keyGenerator === 'function' ? { keyGenerator: options.keyGenerator } : {}),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
@@ -94,7 +95,13 @@ const coachLimiter = createRateLimiter({
   },
 });
 
-const generalLimiter = createRateLimiter({});
+const generalLimiter = createRateLimiter({
+  max: process.env.NODE_ENV === 'development' ? 500 : undefined,
+  // Polling endpoints (e.g. sync progress) must not exhaust the general API budget.
+  skip: (req) =>
+    req.method === 'GET' &&
+    (req.path === '/v1/sync/logs' || req.originalUrl?.split('?')[0] === '/api/v1/sync/logs'),
+});
 
 module.exports = {
   createRateLimiter,

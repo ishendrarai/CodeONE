@@ -15,23 +15,44 @@ function isAcceptedVerdict(verdict) {
 }
 
 async function getAcceptedDatesForUser(userId, timezone = 'UTC') {
-  const submissions = await prisma.submission.findMany({
-    where: {
-      platformAccount: { userId },
-    },
-    select: {
-      verdict: true,
-      submittedAt: true,
-    },
-    orderBy: { submittedAt: 'desc' },
-  });
+  const [submissions, solvedUserProblems] = await Promise.all([
+    prisma.submission.findMany({
+      where: {
+        platformAccount: { userId },
+      },
+      select: {
+        problemId: true,
+        verdict: true,
+        submittedAt: true,
+      },
+      orderBy: { submittedAt: 'desc' },
+    }),
+    prisma.userProblem?.findMany
+      ? prisma.userProblem.findMany({
+          where: { userId, status: 'solved' },
+          select: { problemId: true, solvedAt: true },
+        })
+      : Promise.resolve([]),
+  ]);
 
   const dailyCounts = new Map();
+  const acceptedProblemIds = new Set();
+
   for (const sub of submissions) {
     if (!isAcceptedVerdict(sub.verdict)) continue;
+    if (sub.problemId) acceptedProblemIds.add(sub.problemId);
     const dateKey = formatDateInTimezone(sub.submittedAt, timezone);
     dailyCounts.set(dateKey, (dailyCounts.get(dateKey) || 0) + 1);
   }
+
+  for (const up of solvedUserProblems || []) {
+    if (up.problemId && acceptedProblemIds.has(up.problemId)) continue;
+    const solvedDate = up.solvedAt;
+    if (!solvedDate) continue;
+    const dateKey = formatDateInTimezone(solvedDate, timezone);
+    dailyCounts.set(dateKey, (dailyCounts.get(dateKey) || 0) + 1);
+  }
+
   return dailyCounts;
 }
 
