@@ -8,7 +8,12 @@
 import api from './api';
 
 export async function fetchContests(params = {}) {
-  const { data } = await api.get('/contests', { params });
+  const { data } = await api.get('/contests/upcoming', { params, timeout: 20000 });
+  return data.data;
+}
+
+export async function setContestReminder(contestId, enabled) {
+  const { data } = await api.post(`/contests/${contestId}/reminder`, { enabled });
   return data.data;
 }
 

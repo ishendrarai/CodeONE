@@ -8,8 +8,8 @@ const FAQS = [
     a: 'CodeONE operates under a strict Zero-Credential API Policy. When you link a handle (e.g. on Codeforces), we generate a temporary cryptographic challenge token. You paste this string into your public profile bio, click "Verify", and our server queries the public official API to confirm ownership. We never store or ask for third-party passwords.',
   },
   {
-    q: 'Which platforms are connected in this demo version?',
-    a: 'Codeforces (via official REST API) and AtCoder (via AtCoder Problems API) are fully active in this release. LeetCode and CodeChef are explicitly flagged as "Not connected - manual import planned" in compliance with platform terms of service.',
+    q: 'Which platforms are connected in this release?',
+    a: 'Codeforces (via official REST API), AtCoder (via AtCoder Problems API), and Codewars (via official v1 API) are active in this release. LeetCode and CodeChef are explicitly flagged as "Not connected - manual import planned" in compliance with platform terms of service.',
   },
   {
     q: 'How is the global streak calculated?',
@@ -40,20 +40,25 @@ export default function FAQ() {
             <Card
               key={idx}
               hover={false}
-              className="p-5 cursor-pointer"
-              onClick={() => setOpenIndex(isOpen ? null : idx)}
+              className="p-0 overflow-hidden"
             >
-              <div className="flex items-center justify-between gap-4">
-                <h3 className="text-sm font-semibold text-ink">{faq.q}</h3>
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => setOpenIndex(isOpen ? null : idx)}
+                className="w-full p-5 text-left flex items-center justify-between gap-4 hover:bg-app-hover/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <span className="text-sm font-semibold text-ink">{faq.q}</span>
                 <ChevronDown
                   size={16}
+                  aria-hidden="true"
                   className={`text-ink-muted transition-transform duration-200 shrink-0 ${
                     isOpen ? 'rotate-180 text-ink' : ''
                   }`}
                 />
-              </div>
+              </button>
               {isOpen && (
-                <p className="mt-3 text-xs text-ink-secondary leading-relaxed pt-3 border-t border-app-border">
+                <p className="px-5 pb-5 text-xs text-ink-secondary leading-relaxed pt-3 border-t border-app-border">
                   {faq.a}
                 </p>
               )}

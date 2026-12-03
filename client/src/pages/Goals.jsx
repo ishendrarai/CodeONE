@@ -103,10 +103,9 @@ export default function Goals() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-ink">Coding Goals & Milestones</h1>
+          <h1 className="text-xl font-bold tracking-tight text-ink">Practice Goals</h1>
           <p className="text-xs text-ink-secondary mt-0.5">
             Set daily, weekly, or monthly problem targets tracked automatically against your solved problems.
           </p>
@@ -245,6 +244,17 @@ export default function Goals() {
               {saving ? 'Saving...' : 'Save Goal'}
             </Button>
           </div>
+          <Input
+            label="Target Problems"
+            type="number"
+            min="1"
+            value={targetCount}
+            onChange={(e) => setTargetCount(e.target.value)}
+            required
+          />
+          <Button type="submit" disabled={createGoal.isPending}>
+            {createGoal.isPending ? 'Saving...' : 'Create Goal'}
+          </Button>
         </form>
       </Modal>
     </div>

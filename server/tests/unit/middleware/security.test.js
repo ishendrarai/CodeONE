@@ -83,9 +83,9 @@ describe('security middleware', () => {
 
   it('lets five failed login attempts reach the controller before rate limiting', async () => {
     const previousAuthMax = process.env.AUTH_RATE_LIMIT_MAX;
-    const previousWindowMs = process.env.RATE_LIMIT_WINDOW_MS;
-    delete process.env.AUTH_RATE_LIMIT_MAX;
-    process.env.RATE_LIMIT_WINDOW_MS = '60000';
+    const previousAuthWindowMs = process.env.AUTH_RATE_LIMIT_WINDOW_MS;
+    process.env.AUTH_RATE_LIMIT_MAX = '5';
+    process.env.AUTH_RATE_LIMIT_WINDOW_MS = '60000';
 
     let app;
     let controllerCalls = 0;
@@ -105,11 +105,19 @@ describe('security middleware', () => {
           .expect(attempt === 5 ? 423 : 401);
       }
       expect(controllerCalls).toBe(5);
+
+      await request(app)
+        .post('/api/v1/auth/login')
+        .expect(429)
+        .expect(({ body, headers }) => {
+          expect(body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+          expect(headers['retry-after']).toBeDefined();
+        });
     } finally {
       if (previousAuthMax === undefined) delete process.env.AUTH_RATE_LIMIT_MAX;
       else process.env.AUTH_RATE_LIMIT_MAX = previousAuthMax;
-      if (previousWindowMs === undefined) delete process.env.RATE_LIMIT_WINDOW_MS;
-      else process.env.RATE_LIMIT_WINDOW_MS = previousWindowMs;
+      if (previousAuthWindowMs === undefined) delete process.env.AUTH_RATE_LIMIT_WINDOW_MS;
+      else process.env.AUTH_RATE_LIMIT_WINDOW_MS = previousAuthWindowMs;
     }
   });
 

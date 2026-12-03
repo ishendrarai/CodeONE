@@ -16,6 +16,7 @@ const requestLogger = require('./middleware/logger');
 const { generalLimiter } = require('./middleware/rateLimiter');
 const errorHandler = require('./middleware/errorHandler');
 const configurePassport = require('./config/passport');
+const prisma = require('./config/database');
 
 const app = express();
 
@@ -44,12 +45,23 @@ const passport = configurePassport();
 app.use(passport.initialize());
 
 // Root health check endpoint
-app.get('/health', (req, res) => {
-  res.status(200).json({
-    status: 'healthy',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-  });
+app.get('/health', async (req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    return res.status(200).json({
+      status: 'healthy',
+      database: 'up',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+    });
+  } catch {
+    return res.status(503).json({
+      status: 'unhealthy',
+      database: 'down',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+    });
+  }
 });
 
 // Mount modular API under /api/v1

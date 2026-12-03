@@ -86,14 +86,14 @@ describe('P2 Background Synchronization APIs (/api/v1/sync)', () => {
     expect(res.body.error.code).toBe('AUTHORIZATION_ERROR');
   });
 
-  test('5. Unverified platform account cannot be synced (400 VALIDATION_ERROR)', async () => {
+  test('5. Inactive platform account cannot be synced (400 VALIDATION_ERROR)', async () => {
     jest.spyOn(prisma.platformAccount, 'findUnique').mockResolvedValue({
       id: ACCOUNT_ID,
       userId: USER_A,
       platformName: 'codeforces',
       username: 'tourist',
-      verificationStatus: 'pending',
-      isActive: true,
+      verificationStatus: 'verified',
+      isActive: false,
     });
 
     const res = await request(app)
@@ -458,5 +458,62 @@ describe('P2 Background Synchronization APIs (/api/v1/sync)', () => {
       .get('/api/v1/sync/logs')
       .set('Authorization', authHeader(USER_RATE_LIMITED));
     expect(logsRes.status).toBe(200);
+  });
+
+  test('14. Partial-data adapters (AtCoder/Codewars) persist submissions and finish sync log as partial', async () => {
+    const syncUpdateSpy = jest.spyOn(prisma.syncLog, 'update').mockResolvedValue({});
+    jest.spyOn(prisma.problem, 'upsert').mockResolvedValue({ id: 'prob-atc-1' });
+    jest.spyOn(prisma.submission, 'upsert').mockResolvedValue({});
+    jest.spyOn(prisma.platformAccount, 'update').mockResolvedValue({});
+
+    jest.spyOn(adapterRegistry, 'getAdapter').mockReturnValue({
+      capabilities: () => ({ submissions: true, ratingHistory: false, partialData: true }),
+      fetchProfile: jest.fn().mockResolvedValue({
+        platform: 'atcoder',
+        handle: 'chokudai',
+        canonicalHandle: 'chokudai',
+        rating: null,
+        rank: 'AC Rank #4165',
+        operationalState: 'partial_data',
+      }),
+      fetchSubmissions: jest.fn().mockResolvedValue([
+        {
+          externalId: 'atc-1',
+          problemId: 'abc200_a',
+          title: 'abc200_a',
+          verdict: 'accepted',
+          language: 'C++',
+          submittedAt: new Date('2026-11-26T12:00:00.000Z'),
+          problem: {
+            platform: 'atcoder',
+            problemId: 'abc200_a',
+            title: 'abc200_a',
+            difficulty: null,
+            difficultyRating: null,
+            url: 'https://atcoder.jp/contests/abc200/tasks/abc200_a',
+          },
+        },
+      ]),
+    });
+
+    syncService._activeSyncLocks.add(ACCOUNT_ID);
+    await syncService.executeSyncJob(SYNC_LOG_ID, {
+      id: ACCOUNT_ID,
+      platformName: 'atcoder',
+      username: 'chokudai',
+      lastSynced: null,
+    });
+
+    expect(syncUpdateSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { id: SYNC_LOG_ID },
+        data: expect.objectContaining({
+          status: 'partial',
+          recordsFetched: 1,
+          errorMessage: null,
+        }),
+      })
+    );
+    expect(syncService._activeSyncLocks.has(ACCOUNT_ID)).toBe(false);
   });
 });

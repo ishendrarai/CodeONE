@@ -16,7 +16,12 @@ async function getNotifications(req, res, next) {
       limit: parseInt(limit, 10),
       unreadOnly: unreadOnly === 'true',
     });
-    return res.status(200).json({ success: true, ...result });
+    return res.status(200).json({
+      success: true,
+      data: result.notifications,
+      unreadCount: result.unreadCount,
+      total: result.total,
+    });
   } catch (err) {
     next(err);
   }
@@ -31,8 +36,18 @@ async function markAsRead(req, res, next) {
   }
 }
 
+async function markAllAsRead(req, res, next) {
+  try {
+    const result = await notificationService.markAllAsRead(req.user.sub);
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getNotifications,
   markAsRead,
+  markAllAsRead,
 };
 

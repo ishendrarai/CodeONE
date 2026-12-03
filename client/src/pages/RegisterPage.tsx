@@ -1,15 +1,22 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router-dom';
-import OAuthButtons from '../components/auth/OAuthButtons';
-import { Alert, AlertDescription, AlertTitle } from '../components/primitives/alert';
-import { Button } from '../components/primitives/button';
-import { Input } from '../components/primitives/input';
-import { Label } from '../components/primitives/label';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { z } from 'zod';
+import {
+  AuthCard,
+  AuthFooter,
+  BrandLogo,
+  Checkbox,
+  Divider,
+  FormError,
+  FormInput,
+  OAuthButtons,
+  PasswordInput,
+  PrimaryButton,
+} from '../components/auth';
 import { useAuth } from '../context/AuthContext';
-import { signupSchema, type SignupInput } from '../schemas/auth.schema';
 
 function detectTimezone() {
   try {
@@ -19,32 +26,69 @@ function detectTimezone() {
   }
 }
 
+const registerFormSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Full name is required.').max(100, 'Full name is too long.'),
+    email: z.string().trim().email('Enter a valid email address.').transform((val) => val.toLowerCase()),
+    password: z
+      .string()
+      .min(12, 'Password must be at least 12 characters.')
+      .max(128, 'Password must be 128 characters or fewer.')
+      .regex(
+        /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/,
+        'Include lowercase, uppercase, a number, and a symbol.',
+      ),
+    confirmPassword: z.string().min(1, 'Please confirm your password.'),
+    acceptedRepresentativeData: z.boolean().refine((val) => val === true, {
+      message: 'Please acknowledge the representative workspace notice before continuing.',
+    }),
+    timezone: z.string().optional(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match.',
+    path: ['confirmPassword'],
+  });
+
+type RegisterFormValues = z.infer<typeof registerFormSchema>;
+
 export default function RegisterPage() {
-  const [showPassword, setShowPassword] = useState(false);
-  const [apiError, setApiError] = useState('');
-  const { register: registerAccount } = useAuth();
+  const { register: registerAccount, isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
+  const [apiError, setApiError] = useState('');
+
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<SignupInput>({
-    resolver: zodResolver(signupSchema),
+  } = useForm<RegisterFormValues>({
+    resolver: zodResolver(registerFormSchema),
     defaultValues: {
       name: '',
       email: '',
-      handle: '',
       password: '',
       confirmPassword: '',
+      acceptedRepresentativeData: false,
       timezone: detectTimezone(),
     },
   });
 
-  const onSubmit = async (values: SignupInput) => {
+  if (!isLoading && isAuthenticated) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  const onSubmit = async (values: RegisterFormValues) => {
     setApiError('');
     try {
-      await registerAccount(values);
-      navigate('/onboarding', { replace: true });
+      await registerAccount({
+        name: values.name,
+        email: values.email,
+        password: values.password,
+        timezone: values.timezone,
+      });
+      navigate('/auth/loading', {
+        replace: true,
+        state: { from: '/onboarding', cancelTo: '/signup' },
+      });
     } catch (error) {
       const message =
         (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data
@@ -54,123 +98,88 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-app-bg px-4 py-8">
-      <Link to="/" className="text-base font-bold tracking-tight text-accent">CodeONE</Link>
-      <section className="w-full max-w-md space-y-6 rounded-xl border border-app-border bg-app-card p-6 shadow-card sm:p-8">
-        <header className="space-y-2 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Create your CodeONE account</h1>
-          <p className="text-sm text-ink-secondary">Set up a personal workspace for practice, contests and review.</p>
+    <main className="flex min-h-screen flex-col items-center justify-center gap-5 bg-[#EFF8FF] px-4 py-8">
+      <BrandLogo size="lg" />
+
+      <AuthCard className="space-y-5">
+        <header className="space-y-1.5 text-center">
+          <h1 className="text-[22px] font-bold tracking-tight text-[#172333]">
+            Create your CodeONE account
+          </h1>
+          <p className="text-sm text-[#586575]">
+            Set up a personal workspace for practice, contests and review.
+          </p>
         </header>
 
-        {apiError && (
-          <Alert variant="destructive">
-            <AlertTitle>Registration failed</AlertTitle>
-            <AlertDescription>{apiError}</AlertDescription>
-          </Alert>
-        )}
+        <FormError title="Registration failed" message={apiError} />
 
         <OAuthButtons />
-        <div className="flex items-center gap-3 text-xs text-ink-secondary">
-          <span aria-hidden className="h-px flex-1 bg-app-border" />
-          or sign up with email
-          <span aria-hidden className="h-px flex-1 bg-app-border" />
-        </div>
+        <Divider text="or sign up with email" />
 
-        <form className="space-y-3" onSubmit={handleSubmit(onSubmit)} noValidate>
+        <form className="space-y-3.5" onSubmit={handleSubmit(onSubmit)} noValidate>
           <input type="hidden" {...register('timezone')} />
 
-          <div className="space-y-2">
-            <Label htmlFor="name">Name</Label>
-            <Input
-              id="name"
-              autoComplete="name"
-              aria-invalid={Boolean(errors.name)}
-              {...register('name')}
-            />
-            {errors.name?.message && (
-              <p className="text-sm text-red-600" role="alert">{errors.name.message}</p>
-            )}
-          </div>
+          <FormInput
+            id="name"
+            label="Full name"
+            autoComplete="name"
+            error={errors.name?.message}
+            {...register('name')}
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              aria-invalid={Boolean(errors.email)}
-              {...register('email')}
-            />
-            {errors.email?.message && (
-              <p className="text-sm text-red-600" role="alert">{errors.email.message}</p>
-            )}
-          </div>
+          <FormInput
+            id="email"
+            label="Email address"
+            type="email"
+            autoComplete="email"
+            error={errors.email?.message}
+            {...register('email')}
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="handle">Username / handle</Label>
-            <Input
-              id="handle"
-              autoComplete="username"
-              aria-invalid={Boolean(errors.handle)}
-              {...register('handle')}
-            />
-            {errors.handle?.message && (
-              <p className="text-sm text-red-600" role="alert">{errors.handle.message}</p>
-            )}
-          </div>
+          <PasswordInput
+            id="password"
+            label="Password"
+            autoComplete="new-password"
+            error={errors.password?.message}
+            {...register('password')}
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
-            <div className="relative">
-              <Input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="new-password"
-                aria-invalid={Boolean(errors.password)}
-                className="pr-10"
-                {...register('password')}
-              />
-              <button
-                type="button"
-                className="absolute inset-y-0 right-0 flex items-center px-3 text-ink-muted hover:text-ink"
-                onClick={() => setShowPassword((visible) => !visible)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-            {errors.password?.message && (
-              <p className="text-sm text-red-600" role="alert">{errors.password.message}</p>
-            )}
-          </div>
+          <PasswordInput
+            id="confirmPassword"
+            label="Confirm password"
+            autoComplete="new-password"
+            error={errors.confirmPassword?.message}
+            {...register('confirmPassword')}
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="confirmPassword">Confirm password</Label>
-            <Input
-              id="confirmPassword"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              aria-invalid={Boolean(errors.confirmPassword)}
-              {...register('confirmPassword')}
-            />
-            {errors.confirmPassword?.message && (
-              <p className="text-sm text-red-600" role="alert">{errors.confirmPassword.message}</p>
-            )}
-          </div>
+          <Checkbox
+            id="acceptedRepresentativeData"
+            label="I understand this workspace currently uses representative data"
+            error={errors.acceptedRepresentativeData?.message}
+            {...register('acceptedRepresentativeData')}
+          />
 
-          <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
-            {isSubmitting && <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />}
-            {isSubmitting ? 'Creating account…' : 'Create account'}
-          </Button>
+          <PrimaryButton
+            type="submit"
+            isLoading={isSubmitting}
+            icon={<UserPlus className="h-4 w-4" aria-hidden="true" />}
+          >
+            Create account
+          </PrimaryButton>
         </form>
 
-        <p className="text-center text-sm text-ink-secondary">
+        <p className="text-center text-xs text-[#586575]">
           Already have an account?{' '}
-          <Link className="font-medium text-accent hover:underline" to="/login">
+          <Link
+            to="/login"
+            className="font-medium text-[#0875DF] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0875DF] rounded"
+          >
             Sign in
           </Link>
         </p>
-      </section>
+      </AuthCard>
+
+      <AuthFooter text="Authentication and email delivery require implementation." />
     </main>
   );
 }

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * src/services/goalService.js
  * Layer: Services / Domain Logic
  * Responsibility: Tracks daily, weekly, and monthly coding targets and evaluates completion

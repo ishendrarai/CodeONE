@@ -3,6 +3,7 @@ import { BarChart3, ChevronRight, Code2, LayoutDashboard, Menu, Plug, Settings, 
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/utils';
+import NotificationBell from './notifications/NotificationBell';
 
 type NavigationGroup = {
   section: string;
@@ -73,14 +74,17 @@ export default function AppShell() {
               </nav>
             </div>
 
-            <Link to="/settings" aria-label="Account settings" className="flex shrink-0 items-center gap-2 rounded-md p-1 hover:bg-app-hover">
-              {user?.avatarUrl ? (
-                <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
-              ) : (
-                <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-accent-action text-xs font-semibold text-white">{initials || 'U'}</span>
-              )}
-              <span className="hidden max-w-36 truncate text-sm font-medium sm:block">{user?.name}</span>
-            </Link>
+            <div className="flex shrink-0 items-center gap-2">
+              <NotificationBell />
+              <Link to="/settings" aria-label="Account settings" className="flex items-center gap-2 rounded-md p-1 hover:bg-app-hover">
+                {user?.avatarUrl ? (
+                  <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+                ) : (
+                  <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full bg-accent-action text-xs font-semibold text-white">{initials || 'U'}</span>
+                )}
+                <span className="hidden max-w-36 truncate text-sm font-medium sm:block">{user?.name || 'Account'}</span>
+              </Link>
+            </div>
           </div>
 
           <div id={navigationId} hidden={!menuOpen} className="max-h-[70vh] overflow-y-auto border-t border-app-border bg-app-sidebar lg:hidden">

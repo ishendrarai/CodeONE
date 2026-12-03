@@ -7,31 +7,35 @@
 
 import React, { useState, useEffect } from 'react';
 
-export default function ContestCountdown({ targetTime }) {
-  const [timeLeft, setTimeLeft] = useState('');
+export default function ContestCountdown({ targetTime, startTime = targetTime, durationSeconds = 0 }) {
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    function calculateRemaining() {
-      const diff = new Date(targetTime).getTime() - Date.now();
-      if (diff <= 0) {
-        setTimeLeft('Live Now');
-        return;
-      }
-
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-      const minutes = Math.floor((diff / 1000 / 60) % 60);
-      const seconds = Math.floor((diff / 1000) % 60);
-
-      setTimeLeft(`${days > 0 ? `${days}d ` : ''}${hours}h ${minutes}m ${seconds}s`);
-    }
-
-    calculateRemaining();
-    const interval = setInterval(calculateRemaining, 1000);
-
+    const interval = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(interval);
-  }, [targetTime]);
+  }, []);
 
-  return <span className="font-mono font-semibold text-primary">{timeLeft}</span>;
+  const start = new Date(startTime).getTime();
+  const end = start + Number(durationSeconds) * 1000;
+  const remaining = Math.max(start - now, 0);
+
+  if (start <= now && now < end) {
+    return <span className="font-mono font-semibold text-verdict-ac">Live Now</span>;
+  }
+  if (now >= end) {
+    return <span className="font-mono font-semibold text-ink-muted">Ended</span>;
+  }
+
+  const days = Math.floor(remaining / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((remaining / (1000 * 60 * 60)) % 24);
+  const minutes = Math.floor((remaining / (1000 * 60)) % 60);
+  const seconds = Math.floor((remaining / 1000) % 60);
+  const countdown = `${days > 0 ? `${days}d ` : ''}${hours}h ${minutes}m ${seconds}s`;
+
+  return (
+    <span className={`font-mono font-semibold ${remaining <= 60 * 60 * 1000 ? 'text-amber-700' : 'text-accent'}`}>
+      {remaining <= 60 * 60 * 1000 ? `Starting Soon · ${countdown}` : countdown}
+    </span>
+  );
 }
 

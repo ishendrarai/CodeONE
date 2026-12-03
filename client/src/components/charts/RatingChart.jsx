@@ -10,113 +10,116 @@ import {
   ReferenceLine,
 } from 'recharts';
 
-const MOCK_RATING_DATA = [
-  { date: 'Dec 23', cf: 1540, atc: 1120, contest: 'Round 912' },
-  { date: 'Jan 24', cf: 1585, atc: 1180, contest: 'Round 918' },
-  { date: 'Feb 24', cf: 1620, atc: 1210, contest: 'ABC 341' },
-  { date: 'Mar 24', cf: 1610, atc: 1245, contest: 'Round 930' },
-  { date: 'Apr 24', cf: 1690, atc: 1260, contest: 'Round 938' },
-  { date: 'May 24', cf: 1720, atc: 1290, contest: 'ABC 352' },
-  { date: 'Jun 24', cf: 1715, atc: 1310, contest: 'Edu 166' },
-  { date: 'Jul 24', cf: 1760, atc: 1325, contest: 'Round 958' },
-  { date: 'Aug 24', cf: 1845, atc: 1380, contest: 'Round 965 (Peak)' },
-  { date: 'Sep 24', cf: 1766, atc: 1350, contest: 'Round 975' },
-  { date: 'Oct 24', cf: 1734, atc: 1316, contest: 'Round 983' },
-  { date: 'Nov 24', cf: 1782, atc: 1340, contest: 'Round 984' },
-];
+const RANGE_MONTHS = { '3M': 3, '6M': 6, '1Y': 12 };
 
-export default function RatingChart() {
+export default function RatingChart({ data = [] }) {
   const [range, setRange] = useState('ALL');
+  const points = (Array.isArray(data) ? data : [])
+    .map((item) => {
+      const recordedAt = new Date(item.recordedAt);
+      if (Number.isNaN(recordedAt.getTime()) || !Number.isFinite(Number(item.newRating))) return null;
+      return {
+        timestamp: recordedAt.getTime(),
+        date: recordedAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' }),
+        rating: Number(item.newRating),
+        platform: item.platform || 'codeforces',
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.timestamp - b.timestamp);
+
+  if (points.length === 0) {
+    return (
+      <p className="py-8 text-center text-xs text-ink-secondary">
+        No rating history available yet.
+      </p>
+    );
+  }
+
+  const latest = points[points.length - 1].rating;
+  const peak = Math.max(...points.map((point) => point.rating));
+  const rangeStart = RANGE_MONTHS[range]
+    ? new Date(points[points.length - 1].timestamp)
+    : null;
+  if (rangeStart) rangeStart.setMonth(rangeStart.getMonth() - RANGE_MONTHS[range]);
+  const visiblePoints = rangeStart
+    ? points.filter((point) => point.timestamp >= rangeStart.getTime())
+    : points;
 
   return (
     <div className="space-y-4">
-      {/* Range Switcher & Legend */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4 text-xs font-mono">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#1890FF]" />
-            <span className="text-ink font-semibold">Codeforces: 1,782</span>
-            <span className="text-ink-muted">(Max: 1,845)</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#00C0C0]" />
-            <span className="text-ink font-semibold">AtCoder: 1,340</span>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 text-xs font-mono">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#1890FF]" />
+          <span className="font-semibold text-ink">Latest: {latest}</span>
+          <span className="text-ink-muted">(Peak: {peak})</span>
         </div>
-
-        {/* Range Switcher */}
-        <div className="flex items-center gap-1 bg-app-bg border border-app-border rounded-lg p-0.5 text-[10px] font-mono">
-          {['3M', '6M', '1Y', 'ALL'].map((r) => (
+        <div className="flex items-center gap-1 rounded-lg border border-app-border bg-app-bg p-0.5 text-[10px] font-mono">
+          {['3M', '6M', '1Y', 'ALL'].map((value) => (
             <button
-              key={r}
-              onClick={() => setRange(r)}
-              className={`px-2 py-0.5 rounded transition-colors ${
-                range === r ? 'bg-white text-ink font-bold shadow-sm' : 'text-ink-muted hover:text-ink'
+              key={value}
+              type="button"
+              onClick={() => setRange(value)}
+              aria-pressed={range === value}
+              className={`rounded px-2 py-0.5 transition-colors ${
+                range === value
+                  ? 'bg-white font-bold text-ink shadow-sm'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
-              {r}
+              {value}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Recharts Area */}
-      <div className="h-64 w-full">
+      <div className="h-56 w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={MOCK_RATING_DATA} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+          <LineChart data={visiblePoints} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#E5E5E0" vertical={false} />
             <XAxis
               dataKey="date"
               stroke="#8E8E93"
               fontSize={11}
-              fontFamily="JetBrains Mono"
               tickLine={false}
               axisLine={{ stroke: '#E5E5E0' }}
             />
             <YAxis
-              domain={[1000, 2000]}
+              domain={['auto', 'auto']}
               stroke="#8E8E93"
               fontSize={11}
-              fontFamily="JetBrains Mono"
               tickLine={false}
               axisLine={false}
             />
             <Tooltip
               content={({ active, payload }) => {
                 if (!active || !payload?.length) return null;
-                const d = payload[0].payload;
+                const point = payload[0].payload;
                 return (
-                  <div className="bg-white border border-app-border rounded-lg p-2.5 shadow-dropdown text-xs font-mono space-y-1">
-                    <p className="font-bold text-ink">{d.date} — {d.contest}</p>
-                    <p className="text-[#1890FF]">Codeforces: <span className="font-bold">{d.cf}</span></p>
-                    <p className="text-[#00C0C0]">AtCoder: <span className="font-bold">{d.atc}</span></p>
+                  <div className="space-y-1 rounded-lg border border-app-border bg-white p-2.5 text-xs font-mono shadow-dropdown">
+                    <p className="font-bold text-ink">{point.date}</p>
+                    <p className="text-[#1890FF]">
+                      {point.platform}: <span className="font-bold">{point.rating}</span>
+                    </p>
                   </div>
                 );
               }}
             />
-            {/* Candidate Master Target Line */}
             <ReferenceLine
               y={1900}
               stroke="#0B0B0F"
               strokeDasharray="4 4"
               strokeOpacity={0.4}
-              label={{ value: '1900 CM', position: 'insideTopRight', fill: '#0B0B0F', fontSize: 10, fontFamily: 'JetBrains Mono' }}
+              label={{ value: '1900', position: 'insideTopRight', fill: '#0B0B0F', fontSize: 10 }}
             />
             <Line
               type="monotone"
-              dataKey="cf"
+              dataKey="rating"
               stroke="#1890FF"
               strokeWidth={2}
               dot={{ r: 3, fill: '#1890FF', strokeWidth: 0 }}
               activeDot={{ r: 5, stroke: '#FFFFFF', strokeWidth: 2 }}
-            />
-            <Line
-              type="monotone"
-              dataKey="atc"
-              stroke="#00C0C0"
-              strokeWidth={1.5}
-              strokeDasharray="2 2"
-              dot={false}
+              isAnimationActive={false}
             />
           </LineChart>
         </ResponsiveContainer>

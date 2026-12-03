@@ -7,12 +7,14 @@ import AuthStatus from '../components/auth/AuthStatus';
 const Landing = lazy(() => import('../pages/Landing'));
 const LoginPage = lazy(() => import('../pages/LoginPage'));
 const RegisterPage = lazy(() => import('../pages/RegisterPage'));
+const AuthLoadingPage = lazy(() => import('../pages/AuthLoadingPage'));
+const ResetPasswordPage = lazy(() => import('../pages/ResetPasswordPage'));
 const OAuthCallbackPage = lazy(() => import('../pages/OAuthCallbackPage'));
 const Onboarding = lazy(() => import('../pages/Onboarding'));
 const Dashboard = lazy(() => import('../pages/Dashboard'));
 const Problems = lazy(() => import('../pages/Problems'));
 const Analytics = lazy(() => import('../pages/Analytics'));
-const Contests = lazy(() => import('../pages/Contests'));
+const Contests = lazy(() => import('../pages/ContestHub'));
 const Goals = lazy(() => import('../pages/Goals'));
 const Coach = lazy(() => import('../pages/Coach'));
 const Settings = lazy(() => import('../pages/Settings'));
@@ -25,8 +27,10 @@ export default function AppRoutes() {
         {/* Public Landing & Marketing */}
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<RegisterPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/signup" element={<Navigate to="/register" replace />} />
+        <Route path="/auth/loading" element={<AuthLoadingPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/auth/callback" element={<OAuthCallbackPage />} />
 
         {/* Public Shareable Profile Card */}

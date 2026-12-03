@@ -1,4 +1,4 @@
-jest.mock('../../../src/config/database', () => ({
+﻿jest.mock('../../../src/config/database', () => ({
   platformAccount: {
     create: jest.fn(),
     findMany: jest.fn(),
@@ -211,5 +211,50 @@ describe('platformAccountService', () => {
     expect(result.verificationCode).toMatch(/^[a-f0-9]{24}$/);
     expect(saved.verificationTokenHash).not.toBe(result.verificationCode);
     expect(result.verificationStatus).toBe('pending');
+  });
+
+  it('links non-challenge platforms after confirming the public profile exists', async () => {
+    const fetchProfile = jest.fn().mockResolvedValue({
+      handle: 'G964',
+      canonicalHandle: 'G964',
+      rating: 4200,
+      rank: '1 kyu',
+    });
+    getPlatformAdapter.mockReturnValue({
+      capabilities: () => ({ profile: true, ownershipChallenge: false }),
+      normalizeHandle: (handle) => handle.trim(),
+      fetchProfile,
+    });
+    prisma.platformAccount.findFirst.mockResolvedValue(null);
+    prisma.platformAccount.create.mockImplementation(async ({ data }) => ({
+      id: 'cw-account-id',
+      ...data,
+    }));
+
+    const result = await platformAccountService.linkAccount('user-id', 'codewars', ' G964 ');
+
+    expect(fetchProfile).toHaveBeenCalledWith('G964');
+    expect(prisma.platformAccount.create.mock.calls[0][0].data).toMatchObject({
+      platformName: 'codewars',
+      username: 'G964',
+      verificationStatus: 'verified',
+      verificationTokenHash: null,
+      rating: 4200,
+    });
+    expect(result).toMatchObject({
+      verified: true,
+      verification: null,
+      account: { verificationStatus: 'verified' },
+    });
+  });
+
+  it('rejects platforms without profile support', async () => {
+    getPlatformAdapter.mockReturnValue({
+      capabilities: () => ({ profile: false, ownershipChallenge: false }),
+    });
+
+    await expect(
+      platformAccountService.linkAccount('user-id', 'manual_import', 'demo')
+    ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
   });
 });

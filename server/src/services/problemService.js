@@ -1,4 +1,4 @@
-/**
+﻿/**
  * src/services/problemService.js
  * Layer: Services / Domain Logic
  * Responsibility: Handles problem catalogue queries, multi-tag AND filtering,

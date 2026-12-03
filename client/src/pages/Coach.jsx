@@ -1,222 +1,227 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Bot, Send, Sparkles, Database, Check, Clock, RefreshCw } from 'lucide-react';
-import Card from '../components/ui/Card';
-import Button from '../components/ui/Button';
+import React, { useEffect, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bot, Database, Send } from 'lucide-react';
+import { Alert } from '../components/primitives/alert';
 import Badge from '../components/ui/Badge';
-import { SUGGESTED_PROMPTS, CANNED_RESPONSES } from '../data/mockCoach';
-import { DEMO_USER } from '../data/mockUser';
+import Button from '../components/ui/Button';
+import Card from '../components/ui/Card';
+import { useAuth } from '../context/AuthContext';
+import {
+  createCoachConversation,
+  getCoachApiError,
+  getCoachConversation,
+  getCoachConversations,
+  sendCoachMessage,
+} from '../services/coachService';
+
+const PROMPTS = [
+  { id: 'solve_today', label: 'What should I solve today?' },
+  { id: 'weak_topics', label: 'Which topics need work?' },
+  { id: 'streak_status', label: 'How is my consistency?' },
+];
 
 export default function Coach() {
-  const [messages, setMessages] = useState([
-    {
-      id: 'msg_welcome',
-      sender: 'coach',
-      text: `Hello ${DEMO_USER.name}! I am your CodeONE Consistency Coach. I analyze your 480+ verified submissions across Codeforces and AtCoder to diagnose topics, breakdown contest rating deltas, and propose daily problem sets.\n\nSelect a prompt below or ask me a training question.`,
-      dataUsed: null,
-    },
-  ]);
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [conversationId, setConversationId] = useState(null);
   const [activeDataUsed, setActiveDataUsed] = useState(null);
-  const [isTyping, setIsTyping] = useState(false);
   const [inputText, setInputText] = useState('');
   const chatBottomRef = useRef(null);
+  const conversations = useQuery({
+    queryKey: ['coach', user?.id, 'conversations'],
+    queryFn: ({ signal }) => getCoachConversations(signal),
+    enabled: Boolean(user?.id),
+  });
+  const conversation = useQuery({
+    queryKey: ['coach', user?.id, 'conversation', conversationId],
+    queryFn: ({ signal }) => getCoachConversation(conversationId, signal),
+    enabled: Boolean(user?.id && conversationId),
+  });
+  const createConversationMutation = useMutation({
+    mutationFn: createCoachConversation,
+    onSuccess: (created) => setConversationId(created.id),
+  });
+  const sendMessageMutation = useMutation({
+    mutationFn: ({ content }) => sendCoachMessage(conversationId, content),
+    onSuccess: async (result) => {
+      const context = result.context || {};
+      setActiveDataUsed([
+        { metric: 'Solved problems', value: context.solvedCount ?? 0 },
+        { metric: 'Focus tags', value: context.weakTags?.join(', ') || 'No clear focus yet' },
+        { metric: 'Recent submissions', value: context.recentSubmissionCount ?? 0 },
+      ]);
+      await queryClient.invalidateQueries({
+        queryKey: ['coach', user?.id, 'conversation', conversationId],
+      });
+    },
+  });
+  const isTyping = sendMessageMutation.isPending;
+  const messages = conversation.data?.messages?.length
+    ? conversation.data.messages
+    : [{
+        id: 'msg_welcome',
+        role: 'assistant',
+        content: 'I can help you plan practice using your saved problems, topic activity, and submissions. Choose a prompt or ask a question to get started.',
+      }];
 
   useEffect(() => {
-    chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isTyping]);
+    if (conversationId || !conversations.data || createConversationMutation.isPending || createConversationMutation.isError) {
+      return;
+    }
+    if (conversations.data.length) {
+      setConversationId(conversations.data[0].id);
+      return;
+    }
+    createConversationMutation.mutate('Training Coach');
+  }, [
+    conversationId,
+    conversations.data,
+    createConversationMutation.isError,
+    createConversationMutation.isPending,
+    createConversationMutation.mutate,
+  ]);
 
-  const handleSelectPrompt = (promptItem) => {
-    if (isTyping) return;
+  useEffect(() => {
+    chatBottomRef.current?.scrollIntoView?.({ behavior: 'smooth' });
+  }, [conversation.data?.messages, isTyping]);
 
-    // Add user message
-    const userMsg = {
-      id: `usr_${Date.now()}`,
-      sender: 'user',
-      text: promptItem.label,
-    };
-    setMessages((prev) => [...prev, userMsg]);
-    setIsTyping(true);
-
-    const targetResponse = CANNED_RESPONSES[promptItem.id] || CANNED_RESPONSES.solve_today;
-
-    // Simulate streaming typing effect
-    setTimeout(() => {
-      const coachMsg = {
-        id: `coach_${Date.now()}`,
-        sender: 'coach',
-        text: targetResponse.message,
-        dataUsed: targetResponse.dataUsed,
-      };
-      setMessages((prev) => [...prev, coachMsg]);
-      setActiveDataUsed(targetResponse.dataUsed);
-      setIsTyping(false);
-    }, 700);
+  const handleSend = (content) => {
+    if (!conversationId || !content.trim() || isTyping) return false;
+    sendMessageMutation.mutate({ content: content.trim() });
+    return true;
   };
 
-  const handleCustomSubmit = (e) => {
-    e.preventDefault();
-    if (!inputText.trim() || isTyping) return;
-
-    const userMsg = {
-      id: `usr_${Date.now()}`,
-      sender: 'user',
-      text: inputText.trim(),
-    };
-    setMessages((prev) => [...prev, userMsg]);
-    setInputText('');
-    setIsTyping(true);
-
-    // Fall back to solve_today response for arbitrary text
-    setTimeout(() => {
-      const coachMsg = {
-        id: `coach_${Date.now()}`,
-        sender: 'coach',
-        text: CANNED_RESPONSES.solve_today.message,
-        dataUsed: CANNED_RESPONSES.solve_today.dataUsed,
-      };
-      setMessages((prev) => [...prev, coachMsg]);
-      setActiveDataUsed(CANNED_RESPONSES.solve_today.dataUsed);
-      setIsTyping(false);
-    }, 800);
+  const handleCustomSubmit = (event) => {
+    event.preventDefault();
+    if (handleSend(inputText)) setInputText('');
   };
 
   return (
     <div className="space-y-6">
-      {/* Page Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-ink">AI Consistency Coach</h1>
-            <Badge variant="accent" size="xs">
-              Major Project Demo
-            </Badge>
+            <h1 className="text-xl font-bold tracking-tight text-ink">Consistency Coach</h1>
+            <Badge variant="accent" size="xs">Saved conversations</Badge>
           </div>
-          <p className="text-xs text-ink-secondary mt-0.5">
-            Scripted demonstration of automated CP performance intelligence and weakness remediation.
+          <p className="mt-0.5 text-xs text-ink-secondary">
+            AI coaching grounded in your saved practice activity.
           </p>
         </div>
-
-        {/* Demo Notice */}
-        <div className="text-[11px] font-mono text-ink-muted bg-white border border-app-border px-3 py-1.5 rounded-lg">
-          Telemetry ground truth: <span className="font-bold text-ink">Codeforces + AtCoder</span>
+        <div className="rounded-lg border border-app-border bg-app-card px-3 py-1.5 text-[11px] font-mono text-ink-muted">
+          Conversation: <span className="font-bold text-ink">{conversation.data?.title || 'Training Coach'}</span>
         </div>
       </div>
 
-      {/* Suggested Prompts Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {SUGGESTED_PROMPTS.map((p) => (
-          <button
-            key={p.id}
-            onClick={() => handleSelectPrompt(p)}
-            disabled={isTyping}
-            className="text-left p-3 rounded-xl border border-app-border bg-white hover:border-app-border-strong hover:bg-app-hover transition-all space-y-1 group disabled:opacity-50"
+      {conversations.isError && (
+        <Alert variant="destructive">{getCoachApiError(conversations.error, 'Could not load your coach conversations.')}</Alert>
+      )}
+      {conversation.isError && (
+        <Alert variant="destructive">{getCoachApiError(conversation.error, 'Could not load this coach conversation.')}</Alert>
+      )}
+      {sendMessageMutation.isError && (
+        <Alert variant="destructive">{getCoachApiError(sendMessageMutation.error, 'Could not send your message.')}</Alert>
+      )}
+      {createConversationMutation.isError && (
+        <Alert variant="destructive">
+          <div className="flex items-center justify-between gap-3">
+            <span>{getCoachApiError(createConversationMutation.error, 'Could not start a coach conversation.')}</span>
+            <Button size="sm" onClick={() => createConversationMutation.mutate('Training Coach')}>Retry</Button>
+          </div>
+        </Alert>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {PROMPTS.map((prompt) => (
+          <Button
+            key={prompt.id}
+            size="sm"
+            variant="secondary"
+            onClick={() => handleSend(prompt.label)}
+            disabled={isTyping || !conversationId}
           >
-            <p className="text-xs font-semibold text-ink group-hover:text-accent flex items-center justify-between">
-              <span>{p.label}</span>
-              <span className="text-[10px] text-ink-muted font-mono">↗</span>
-            </p>
-            <p className="text-[10px] text-ink-secondary line-clamp-2 leading-relaxed">
-              {p.summary}
-            </p>
-          </button>
+            {prompt.label}
+          </Button>
         ))}
       </div>
 
-      {/* Main Chat + Data Citation Split Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* Left Chat Window (2 cols) */}
-        <Card className="lg:col-span-2 p-0 flex flex-col h-[560px] bg-white overflow-hidden">
-          {/* Chat Messages Log */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-5">
-            {messages.map((m) => {
-              const isCoach = m.sender === 'coach';
+      <div className="grid items-start gap-6 lg:grid-cols-3">
+        <Card className="space-y-4 bg-app-card p-5 lg:col-span-2">
+          {conversations.isPending && (
+            <p role="status" className="text-sm text-ink-secondary">Loading your conversations…</p>
+          )}
+          <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
+            {messages.map((message) => {
+              const isCoach = message.role === 'assistant';
               return (
-                <div
-                  key={m.id}
-                  className={`flex items-start gap-3 ${isCoach ? '' : 'flex-row-reverse'}`}
-                >
+                <div key={message.id} className={`flex ${isCoach ? 'justify-start' : 'justify-end'}`}>
                   <div
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                      isCoach ? 'bg-ink text-white' : 'bg-accent text-white'
-                    }`}
-                  >
-                    {isCoach ? <Bot size={15} /> : <span className="font-mono text-xs font-bold">KS</span>}
-                  </div>
-
-                  <div
-                    className={`max-w-[85%] rounded-2xl p-4 text-xs leading-relaxed space-y-2 ${
+                    className={`max-w-xl rounded-xl px-4 py-2.5 text-sm ${
                       isCoach
-                        ? 'bg-app-bg border border-app-border text-ink'
-                        : 'bg-ink text-white font-medium'
+                        ? 'border border-app-border bg-app-hover text-ink'
+                        : 'bg-accent text-white'
                     }`}
                   >
-                    <div className="whitespace-pre-line font-sans">{m.text}</div>
-                    {m.dataUsed && (
-                      <button
-                        onClick={() => setActiveDataUsed(m.dataUsed)}
-                        className="inline-flex items-center gap-1 text-[10px] font-mono text-accent hover:underline pt-1"
-                      >
-                        <Database size={11} />
-                        <span>View {m.dataUsed.length} cited telemetry parameters</span>
-                      </button>
+                    {isCoach && (
+                      <div className="mb-1 flex items-center gap-1.5 text-xs font-mono text-accent">
+                        <Bot size={13} />
+                        <span>CodeONE Coach</span>
+                      </div>
                     )}
+                    <p className="whitespace-pre-wrap">{message.content}</p>
                   </div>
                 </div>
               );
             })}
-
             {isTyping && (
-              <div className="flex items-start gap-3">
-                <div className="w-7 h-7 rounded-lg bg-ink text-white flex items-center justify-center shrink-0">
-                  <Bot size={15} />
-                </div>
-                <div className="bg-app-bg border border-app-border rounded-2xl p-3 flex items-center gap-1.5 text-ink-muted text-xs font-mono">
-                  <span className="w-1.5 h-1.5 rounded-full bg-accent animate-ping" />
-                  <span>Coach is analyzing submission telemetry...</span>
-                </div>
-              </div>
+              <p role="status" className="text-xs font-mono text-ink-secondary">
+                Coach is reviewing your saved practice activity…
+              </p>
             )}
             <div ref={chatBottomRef} />
           </div>
 
-          {/* Input Bar */}
-          <form onSubmit={handleCustomSubmit} className="p-3 border-t border-app-border bg-white flex items-center gap-2">
+          <form onSubmit={handleCustomSubmit} className="flex gap-2 border-t border-app-border pt-4">
             <input
               value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              placeholder="Ask about your contest history, rating drops, or weak topics..."
-              className="flex-1 text-xs text-ink placeholder:text-ink-muted bg-app-bg border border-app-border rounded-xl px-4 h-10 focus:outline-none focus:border-accent"
+              onChange={(event) => setInputText(event.target.value)}
+              placeholder="Ask about your contest history, weak topics, streak, or next problems..."
+              disabled={isTyping || !conversationId}
+              className="h-9 flex-1 rounded-lg border border-app-border bg-app-bg px-3 text-sm text-ink"
             />
-            <Button type="submit" variant="primary" size="md" disabled={isTyping || !inputText.trim()}>
-              <Send size={14} />
+            <Button
+              type="submit"
+              size="sm"
+              rightIcon={<Send size={13} />}
+              aria-label="Send message"
+              disabled={isTyping || !conversationId || !inputText.trim()}
+            >
+              Send
             </Button>
           </form>
         </Card>
 
-        {/* Right Data Citation Panel (1 col) */}
-        <Card className="p-5 bg-white space-y-4">
+        <Card className="space-y-4 bg-app-card p-5">
           <div className="flex items-center justify-between border-b border-app-border pb-3">
             <div className="flex items-center gap-2">
               <Database size={15} className="text-accent" />
               <h2 className="text-xs font-bold text-ink">Grounded User Telemetry</h2>
             </div>
-            <span className="text-[10px] font-mono text-verdict-ac font-semibold">Zero Hallucinations</span>
           </div>
-
-          <p className="text-[11px] text-ink-secondary leading-relaxed">
-            Every recommendation is calculated from your actual verified performance logs, never synthetic guesses.
+          <p className="text-[11px] leading-relaxed text-ink-secondary">
+            Recommendations use practice data associated with your account.
           </p>
-
           <div className="space-y-2 pt-1">
             {activeDataUsed ? (
-              activeDataUsed.map((item, idx) => (
-                <div key={idx} className="p-2.5 rounded-lg bg-app-bg border border-app-border text-xs font-mono">
-                  <p className="text-[10px] text-ink-muted uppercase">{item.metric}</p>
-                  <p className="font-bold text-ink mt-0.5">{item.value}</p>
+              activeDataUsed.map((item) => (
+                <div key={item.metric} className="rounded-lg border border-app-border bg-app-bg p-2.5 text-xs font-mono">
+                  <p className="text-[10px] uppercase text-ink-muted">{item.metric}</p>
+                  <p className="mt-0.5 font-bold text-ink">{item.value}</p>
                 </div>
               ))
             ) : (
-              <div className="p-6 text-center text-xs font-mono text-ink-muted bg-app-bg border border-app-border rounded-xl">
-                Select a suggested prompt on the left to inspect the telemetry metrics used.
+              <div className="rounded-xl border border-app-border bg-app-bg p-6 text-center text-xs font-mono text-ink-muted">
+                Send a prompt to inspect the practice metrics used.
               </div>
             )}
           </div>

@@ -38,7 +38,16 @@ function errorHandler(err, req, res, _next) {
     if (err.code === 'P2002') {
       statusCode = 409;
       errorCode = ERROR_CODES.CONFLICT;
-      clientMessage = 'Resource already exists.';
+      const target = Array.isArray(err.meta?.target)
+        ? err.meta.target.join(',')
+        : String(err.meta?.target || '');
+      clientMessage = target.includes('email')
+        ? 'An account with this email already exists.'
+        : 'A record with the provided details already exists.';
+    } else if (err.code === 'P2028') {
+      statusCode = 503;
+      errorCode = ERROR_CODES.SOURCE_UNAVAILABLE;
+      clientMessage = 'The database is temporarily busy. Please try again.';
     } else if (err.code === 'P2025') {
       statusCode = 404;
       errorCode = ERROR_CODES.NOT_FOUND;
