@@ -277,3 +277,34 @@ are Secure, SameSite=Lax, scoped to `/api/v1/auth`, and expire after seven days.
 
 Passwords must be at least 12 characters and include lowercase, uppercase, a number,
 and a symbol. Five consecutive failed password attempts lock the account for 15 minutes.
+
+## Manual submission import
+
+Use **Connected platforms → Import submissions** with a UTF-8 CodeONE import file for LeetCode or CodeChef. The file can contain up to 500 submissions and 100 KiB. For one user, a submission ID must uniquely identify a submission on the selected platform. Reimporting the same ID skips it and preserves the previously stored submission.
+
+Required fields are `submissionId`, `problemId`, `title`, `verdict`, and `submittedAt`. IDs are strings. Use the LeetCode problem slug or the CodeChef practice problem code as `problemId`. Use an ISO 8601 timestamp with seconds and an explicit UTC offset or `Z`. Optional fields are `language` and `difficulty` (`easy`, `medium`, or `hard`). Accepted verdicts include `AC`, `OK`, and `accepted`. Other supported results include `wrong_answer`, `time_limit_exceeded`, `memory_limit_exceeded`, `runtime_error`, `compilation_error`, `partial`, and `other`.
+
+A LeetCode JSON example:
+
+```json
+[
+  {
+    "submissionId": "12345678",
+    "problemId": "two-sum",
+    "title": "Two Sum",
+    "verdict": "accepted",
+    "submittedAt": "2026-01-15T09:30:00+05:30",
+    "language": "Python",
+    "difficulty": "easy"
+  }
+]
+```
+
+A CodeChef CSV example:
+
+```csv
+submissionId,problemId,title,verdict,submittedAt,language,difficulty
+12345678,FLOW001,Add Two Numbers,AC,2026-01-15T04:00:00Z,C++,easy
+```
+
+The authenticated UI calls `POST /api/v1/submissions/import?platform=leetcode&format=json` with the file bytes and `Content-Type: application/octet-stream`. Use `platform=codechef` for CodeChef or `format=csv` for a CSV file. The success response includes `platform`, `imported`, and `duplicates`. A malformed file or invalid record returns a validation error before any records are saved. Imported data is available through the existing submission and dashboard endpoints.

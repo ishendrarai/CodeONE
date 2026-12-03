@@ -5,6 +5,7 @@
  * Interaction: Invokes analyticsService; powers Dashboard and Analytics pages.
  */
 
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   fetchDashboardSummary,
@@ -15,14 +16,50 @@ import {
 } from '../services/analyticsService';
 
 export function useDashboard() {
-  return useQuery({
+  const query = useQuery({
     queryKey: ['analytics', 'dashboard'],
     queryFn: fetchDashboardSummary,
     staleTime: 5 * 60 * 1000,
   });
+  const { timezone, localDate } = query.data || {};
+  const { refetch } = query;
+
+  useEffect(() => {
+    if (!timezone || !localDate) return undefined;
+    const formatter = new Intl.DateTimeFormat('en', {
+      timeZone: timezone,
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    let checkedDate = localDate;
+
+    function refreshOnDateChange() {
+      const { year, month, day } = Object.fromEntries(
+        formatter.formatToParts(new Date()).map(({ type, value }) => [type, value])
+      );
+      const today = `${year}-${month}-${day}`;
+      if (today !== checkedDate) {
+        checkedDate = today;
+        refetch({ cancelRefetch: false });
+      }
+    }
+
+    refreshOnDateChange();
+    const timer = window.setInterval(refreshOnDateChange, 15000);
+    document.addEventListener('visibilitychange', refreshOnDateChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshOnDateChange);
+    };
+  }, [timezone, localDate, refetch]);
+
+  return query;
 }
 
-export function useStreakData(year = new Date().getFullYear()) {
+export function useStreakData(year) {
   return useQuery({
     queryKey: ['analytics', 'streaks', year],
     queryFn: () => fetchStreakAnalytics(year),

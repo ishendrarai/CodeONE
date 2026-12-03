@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import PlatformLinker from '../components/profile/PlatformLinker';
-import ManualImportCard from '../components/profile/ManualImportCard';
 import Badge from '../components/common/Badge';
 import { User, Mail, Shield, Award } from 'lucide-react';
 
@@ -84,12 +83,6 @@ export default function Profile() {
         onUnlink={handleUnlink}
       />
 
-      {/* Manual Import Card */}
-      <ManualImportCard
-        onUpload={(file) => {
-          alert(`File "${file.name}" uploaded successfully for offline parsing.`);
-        }}
-      />
     </div>
   );
 }

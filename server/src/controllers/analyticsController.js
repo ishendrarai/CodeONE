@@ -8,6 +8,8 @@
 
 const analyticsService = require('../services/analyticsService');
 const streakService = require('../services/streakService');
+const AppError = require('../utils/appError');
+const { ERROR_CODES } = require('../utils/constants');
 const weaknessDetectionService = require('../services/weaknessDetectionService');
 
 async function getDashboard(req, res, next) {
@@ -21,16 +23,14 @@ async function getDashboard(req, res, next) {
 
 async function getStreaks(req, res, next) {
   try {
-    const { year = new Date().getFullYear() } = req.query;
-    const streak = await streakService.calculateGlobalStreak(req.user.sub);
-    const heatmap = await streakService.getYearlyHeatmap(req.user.sub, parseInt(year, 10));
-    return res.status(200).json({
-      success: true,
-      data: {
-        ...streak,
-        heatmap,
-      },
+    const { year } = req.query;
+    if (year !== undefined && (typeof year !== 'string' || !/^[1-9]\d{3}$/.test(year))) {
+      throw new AppError('year must be a four-digit year.', 400, ERROR_CODES.VALIDATION_ERROR);
+    }
+    const data = await streakService.getStreakSummary(req.user.sub, {
+      year: year === undefined ? undefined : Number(year),
     });
+    return res.status(200).json({ success: true, data });
   } catch (err) {
     next(err);
   }

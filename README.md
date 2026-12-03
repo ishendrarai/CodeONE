@@ -97,7 +97,7 @@ Each user can link several platform accounts, and everything is stored in the da
 | Codeforces | Official public API | First supported platform |
 | AtCoder | Third-party service (AtCoder Problems) | Planned |
 | Codewars | Official API | Planned |
-| LeetCode, CodeChef | No approved public API | Not connected; manual import planned |
+| LeetCode, CodeChef | Manual JSON or CSV | [Submission import](docs/API.md#manual-submission-import) |
  
 CodeONE never scrapes websites or asks for passwords or session cookies from other platforms.
  

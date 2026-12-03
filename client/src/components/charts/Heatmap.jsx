@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { format } from 'date-fns';
 
 const HEAT_COLORS = [
   '#EDEDEA', // 0
@@ -12,6 +11,13 @@ const HEAT_COLORS = [
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_LABELS = ['', 'Mon', '', 'Wed', '', 'Fri', ''];
+const calendarDateLabel = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+  year: 'numeric',
+});
 
 export default function Heatmap({ data = [] }) {
   const [hoveredCell, setHoveredCell] = useState(null);
@@ -136,7 +142,7 @@ export default function Heatmap({ data = [] }) {
             <span className="font-semibold text-ink">
               {hoveredCell.count === 0 ? 'No' : hoveredCell.count} submissions
             </span>{' '}
-            on {format(hoveredCell.date instanceof Date ? hoveredCell.date : new Date(hoveredCell.date), 'EEEE, MMMM d, yyyy')}
+            on {calendarDateLabel.format(new Date(hoveredCell.date))}
           </div>
         )}
       </div>

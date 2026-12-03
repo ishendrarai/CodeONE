@@ -7,6 +7,16 @@
 
 const Joi = require('joi');
 
+const { isValidTimezone } = require('./dateHelpers');
+
+const timezoneSchema = Joi.string()
+  .trim()
+  .max(64)
+  .custom((timezone, helpers) => (
+    isValidTimezone(timezone) ? timezone : helpers.error('any.invalid')
+  ))
+  .messages({ 'any.invalid': 'timezone must be a valid IANA timezone.' });
+
 const registerSchema = Joi.object({
   name: Joi.string().trim().max(100).required(),
   email: Joi.string().email().lowercase().trim().required(),
@@ -17,18 +27,7 @@ const registerSchema = Joi.object({
     .max(128)
     .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/)
     .required(),
-  timezone: Joi.string()
-    .trim()
-    .max(64)
-    .custom((timezone, helpers) => {
-      try {
-        new Intl.DateTimeFormat('en-US', { timeZone: timezone });
-        return timezone;
-      } catch {
-        return helpers.error('any.invalid');
-      }
-    })
-    .messages({ 'any.invalid': 'timezone must be a valid IANA timezone.' }),
+  timezone: timezoneSchema,
 }).oxor('handle', 'username');
 
 const loginSchema = Joi.object({
@@ -109,7 +108,7 @@ const userProfileUpdateSchema = Joi.object({
       .lowercase()
       .pattern(/^[a-z0-9_]{3,24}$/)
       .allow('', null),
-    timezone: Joi.string().trim().max(64),
+    timezone: timezoneSchema,
     theme: Joi.string().valid('light', 'dark', 'system'),
     dailyGoal: Joi.number().integer().min(1).max(50),
     twoFactorEnabled: Joi.boolean(),
