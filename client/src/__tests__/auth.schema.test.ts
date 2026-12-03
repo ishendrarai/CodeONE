@@ -26,8 +26,9 @@ describe('auth schemas', () => {
     }
   });
 
-  it('rejects malformed email addresses', () => {
-    expect(loginSchema.safeParse({ email: 'not-an-email', password: 'secret' }).success).toBe(false);
+  it('rejects malformed email addresses and accepts valid usernames', () => {
+    expect(loginSchema.safeParse({ email: 'not-an-email@', password: 'secret' }).success).toBe(false);
+    expect(loginSchema.safeParse({ email: 'astha_cp', password: 'secret' }).success).toBe(true);
     expect(signupSchema.safeParse({ ...validSignup, email: 'missing-at-sign.test' }).success).toBe(false);
   });
 

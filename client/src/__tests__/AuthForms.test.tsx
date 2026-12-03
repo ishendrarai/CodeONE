@@ -112,7 +112,7 @@ describe('authentication module (Login, SignUp, AuthLoading)', () => {
     );
 
     await user.type(screen.getByLabelText('Full name'), 'Astha Goswami');
-    await user.type(screen.getByLabelText('Email or username'), 'astha@example.com');
+    await user.type(screen.getByLabelText('Email address'), 'astha@example.com');
     await user.type(screen.getByLabelText('Password'), 'StrongPass123!');
     await user.type(screen.getByLabelText('Confirm password'), 'StrongPass123!');
     await user.click(
@@ -188,7 +188,7 @@ describe('authentication module (Login, SignUp, AuthLoading)', () => {
     );
 
     await user.type(screen.getByLabelText('Full name'), 'Astha Goswami');
-    await user.type(screen.getByLabelText('Email or username'), 'astha@example.com');
+    await user.type(screen.getByLabelText('Email address'), 'astha@example.com');
     await user.type(screen.getByLabelText('Password'), 'StrongPass123!');
     await user.type(screen.getByLabelText('Confirm password'), 'StrongPass123!');
     await user.click(
