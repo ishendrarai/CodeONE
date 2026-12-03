@@ -244,17 +244,6 @@ export default function Goals() {
               {saving ? 'Saving...' : 'Save Goal'}
             </Button>
           </div>
-          <Input
-            label="Target Problems"
-            type="number"
-            min="1"
-            value={targetCount}
-            onChange={(e) => setTargetCount(e.target.value)}
-            required
-          />
-          <Button type="submit" disabled={createGoal.isPending}>
-            {createGoal.isPending ? 'Saving...' : 'Create Goal'}
-          </Button>
         </form>
       </Modal>
     </div>
