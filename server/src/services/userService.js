@@ -5,10 +5,12 @@
  * Interaction: Invoked by userController; interacts with Prisma database (users, platform_accounts).
  */
 
+const jwt = require('jsonwebtoken');
 const prisma = require('../config/database');
 const { ERROR_CODES } = require('../utils/constants');
 const { userProfileUpdateSchema } = require('../utils/validators');
 const { verifyPassword } = require('../utils/password');
+const { generateTotpSecret, buildOtpAuthUrl, verifyTotpCode } = require('../utils/totp');
 const { logSecurityEvent } = require('./auditService');
 
 const SAFE_USER_SELECT = {
@@ -48,6 +50,17 @@ function requestAuditMetadata(metadata = {}) {
   };
 }
 
+function sanitizeUserSettings(user) {
+  if (!user || !user.settings || typeof user.settings !== 'object' || Array.isArray(user.settings)) {
+    return user;
+  }
+  if (!Object.prototype.hasOwnProperty.call(user.settings, 'authenticatorSecret')) {
+    return user;
+  }
+  const { authenticatorSecret: _removed, ...safeSettings } = user.settings;
+  return { ...user, settings: safeSettings };
+}
+
 async function getUserProfile(userId) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -58,7 +71,7 @@ async function getUserProfile(userId) {
     throw createServiceError('User not found.', 404, ERROR_CODES.NOT_FOUND);
   }
 
-  return user;
+  return sanitizeUserSettings(user);
 }
 
 async function updateUserSettings(userId, updateData, metadata = {}) {
@@ -145,7 +158,122 @@ async function updateUserSettings(userId, updateData, metadata = {}) {
       updatedSettings: value.settings ? Object.keys(value.settings) : [],
     },
   });
-  return updatedUser;
+  return sanitizeUserSettings(updatedUser);
+}
+
+async function setupAuthenticator(userId) {
+  const secretKey = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
+  if (!secretKey) {
+    throw createServiceError('Authenticator setup is unavailable.', 503, ERROR_CODES.SERVICE_UNAVAILABLE || 'SERVICE_UNAVAILABLE');
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true },
+  });
+  if (!user) {
+    throw createServiceError('User not found.', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  const secret = generateTotpSecret();
+  const otpauthUrl = buildOtpAuthUrl({ email: user.email, secret, issuer: 'CodeONE' });
+  const setupToken = jwt.sign(
+    { sub: user.id, purpose: 'totp_setup', secret },
+    secretKey,
+    { expiresIn: '10m' }
+  );
+
+  return { secret, otpauthUrl, setupToken };
+}
+
+async function verifyAndEnableAuthenticator(userId, { setupToken, code }, metadata = {}) {
+  const secretKey = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
+  if (!secretKey) {
+    throw createServiceError('Authenticator setup is unavailable.', 503, ERROR_CODES.SERVICE_UNAVAILABLE || 'SERVICE_UNAVAILABLE');
+  }
+
+  let payload;
+  try {
+    payload = jwt.verify(String(setupToken || ''), secretKey);
+  } catch {
+    throw createServiceError('Setup session expired. Please generate a new QR code.', 400, ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  if (!payload || payload.purpose !== 'totp_setup' || payload.sub !== userId || !payload.secret) {
+    throw createServiceError('Invalid authenticator setup token.', 400, ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  if (!verifyTotpCode(payload.secret, code)) {
+    throw createServiceError('Invalid 6-digit authenticator code.', 400, ERROR_CODES.VALIDATION_ERROR);
+  }
+
+  const existing = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { settings: true },
+  });
+  const currentSettings =
+    existing?.settings && typeof existing.settings === 'object' && !Array.isArray(existing.settings)
+      ? existing.settings
+      : {};
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      settings: {
+        ...currentSettings,
+        authenticatorEnabled: true,
+        authenticatorSecret: payload.secret,
+      },
+    },
+  });
+
+  await logSecurityEvent({
+    actorUserId: userId,
+    actorRole: 'user',
+    action: 'AUTHENTICATOR_ENABLED',
+    resourceType: 'user_settings',
+    resourceId: userId,
+    ...requestAuditMetadata(metadata),
+  });
+
+  return { authenticatorEnabled: true };
+}
+
+async function disableAuthenticator(userId, metadata = {}) {
+  const existing = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { settings: true },
+  });
+  if (!existing) {
+    throw createServiceError('User not found.', 404, ERROR_CODES.NOT_FOUND);
+  }
+
+  const currentSettings =
+    existing.settings && typeof existing.settings === 'object' && !Array.isArray(existing.settings)
+      ? existing.settings
+      : {};
+
+  const { authenticatorSecret: _removed, ...restSettings } = currentSettings;
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      settings: {
+        ...restSettings,
+        authenticatorEnabled: false,
+      },
+    },
+  });
+
+  await logSecurityEvent({
+    actorUserId: userId,
+    actorRole: 'user',
+    action: 'AUTHENTICATOR_DISABLED',
+    resourceType: 'user_settings',
+    resourceId: userId,
+    ...requestAuditMetadata(metadata),
+  });
+
+  return { authenticatorEnabled: false };
 }
 
 async function getUserSessions(userId, currentClaims = {}) {
@@ -311,12 +439,24 @@ async function getUserExportData(userId) {
   });
 
   return {
-    profile: user,
+    profile: sanitizeUserSettings(user),
     linkedAccounts: { platforms: user.platformAccounts, oauth: user.oauthAccounts },
     userProblems,
     goals,
     contestReminders,
     coachConversations,
+    summary: {
+      exportVersion: '1.0',
+      counts: {
+        platforms: user.platformAccounts?.length || 0,
+        oauthProviders: user.oauthAccounts?.length || 0,
+        problems: userProblems.length,
+        solvedProblems: userProblems.filter((p) => p.status === 'solved').length,
+        goals: goals.length,
+        contestReminders: contestReminders.length,
+        coachConversations: coachConversations.length,
+      },
+    },
     exportedAt: new Date().toISOString(),
   };
 }
@@ -357,17 +497,121 @@ async function deleteUserAccount(userId, { confirmText, password }) {
   });
 }
 
-function toCsv(data) {
-  const rows = [['section', 'record']];
-  for (const [section, value] of Object.entries(data)) {
-    const records = Array.isArray(value) ? value : [value];
-    for (const record of records) {
-      rows.push([section, JSON.stringify(record)]);
-    }
+function csvCell(value) {
+  const str = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function formatIso(value) {
+  if (!value) return '';
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toISOString();
+}
+
+function toCsv(data = {}) {
+  const rows = [
+    ['Section', 'Item', 'Platform / Category', 'Status / Value', 'Details', 'Timestamp', 'URL'],
+  ];
+
+  const profile = data.profile;
+  if (profile) {
+    const settings = profile.settings && typeof profile.settings === 'object' ? profile.settings : {};
+    rows.push([
+      'Profile',
+      profile.name || '',
+      settings.username ? `@${settings.username}` : 'No username',
+      profile.emailVerified ? 'Verified' : 'Unverified',
+      `Email: ${profile.email || ''} | Role: ${profile.role || 'USER'} | Timezone: ${settings.timezone || 'UTC'} | Email 2FA: ${settings.twoFactorEnabled ? 'Enabled' : 'Disabled'}`,
+      formatIso(profile.createdAt),
+      '',
+    ]);
   }
-  return rows
-    .map((row) => row.map((field) => `"${String(field ?? '').replace(/"/g, '""')}"`).join(','))
-    .join('\r\n');
+
+  for (const acc of data.linkedAccounts?.platforms || []) {
+    rows.push([
+      'Platform Account',
+      acc.username ? `@${acc.username}` : '',
+      acc.platformName || '',
+      acc.verificationStatus || (acc.isActive ? 'Active' : 'Inactive'),
+      `Rating: ${acc.rating ?? 'N/A'} | Rank: ${acc.rank || 'N/A'}`,
+      formatIso(acc.lastSynced),
+      '',
+    ]);
+  }
+
+  for (const oauth of data.linkedAccounts?.oauth || []) {
+    rows.push([
+      'OAuth Provider',
+      oauth.provider || '',
+      'Authentication',
+      'Connected',
+      `Provider ID: ${oauth.providerUserId || ''}`,
+      formatIso(oauth.createdAt),
+      '',
+    ]);
+  }
+
+  for (const up of data.userProblems || []) {
+    rows.push([
+      'Problem',
+      up.problem?.title || up.problem?.problemId || up.problemId || '',
+      up.problem?.platform || '',
+      up.status || 'todo',
+      `Bookmarked: ${up.isBookmarked ? 'Yes' : 'No'} | Attempts: ${up.attempts ?? 0}${up.notes ? ` | Notes: ${up.notes}` : ''}`,
+      formatIso(up.solvedAt),
+      up.problem?.url || '',
+    ]);
+  }
+
+  for (const goal of data.goals || []) {
+    rows.push([
+      'Goal',
+      `${goal.type || 'goal'} target`,
+      'Goals',
+      `${goal.current ?? 0} / ${goal.target ?? 0}`,
+      `Window: ${formatIso(goal.startDate)} to ${formatIso(goal.endDate)}`,
+      formatIso(goal.createdAt),
+      '',
+    ]);
+  }
+
+  for (const rem of data.contestReminders || []) {
+    rows.push([
+      'Contest Reminder',
+      rem.contest?.name || rem.contestId || '',
+      rem.contest?.platform || '',
+      'Reminder Enabled',
+      `Starts: ${formatIso(rem.contest?.startTime)}`,
+      formatIso(rem.createdAt),
+      rem.contest?.url || '',
+    ]);
+  }
+
+  for (const conv of data.coachConversations || []) {
+    const msgCount = Array.isArray(conv.messages) ? conv.messages.length : 0;
+    rows.push([
+      'AI Coach',
+      conv.title || 'Coach Conversation',
+      'AI Coach',
+      `${msgCount} messages`,
+      '',
+      formatIso(conv.updatedAt || conv.createdAt),
+      '',
+    ]);
+  }
+
+  rows.push([
+    'Export Metadata',
+    'CodeONE Data Export',
+    'v1.0',
+    'Completed',
+    '',
+    formatIso(data.exportedAt),
+    '',
+  ]);
+
+  return `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`;
 }
 
 module.exports = {
@@ -380,4 +624,7 @@ module.exports = {
   getUserExportData,
   deleteUserAccount,
   toCsv,
+  setupAuthenticator,
+  verifyAndEnableAuthenticator,
+  disableAuthenticator,
 };

@@ -97,3 +97,18 @@ export function getUserApiError(error, fallback) {
   const detail = apiError?.details?.[0];
   return detail?.issue || (typeof detail === 'string' ? detail : null) || apiError?.message || fallback;
 }
+
+export async function setupAuthenticator() {
+  const { data } = await api.post('/users/me/authenticator/setup');
+  return data.data;
+}
+
+export async function verifyAuthenticator({ setupToken, code }) {
+  const { data } = await api.post('/users/me/authenticator/verify', { setupToken, code });
+  return data.data;
+}
+
+export async function disableAuthenticator() {
+  const { data } = await api.delete('/users/me/authenticator');
+  return data.data;
+}

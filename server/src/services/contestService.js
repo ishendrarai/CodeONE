@@ -9,6 +9,7 @@
 const axios = require('axios');
 const prisma = require('../config/database');
 const adapterRegistry = require('../integrations/adapters');
+const googleCalendarService = require('./googleCalendarService');
 
 async function getUpcomingContests({ userId, platform, limit = 50 } = {}) {
   const now = new Date();
@@ -27,6 +28,7 @@ async function getUpcomingContests({ userId, platform, limit = 50 } = {}) {
     .map(({ reminders = [], ...contest }) => ({
       ...contest,
       isReminded: reminders.length > 0,
+      calendarUrl: googleCalendarService.buildGoogleCalendarUrl(contest),
     }));
 }
 
@@ -46,11 +48,17 @@ async function setContestReminder(userId, contestId, enabled) {
         update: {},
       });
 
-      const existingNotification = await transaction.notification.findFirst({
-        where: { userId, contestId, type: 'contest_reminder' },
-        select: { id: true },
-      });
-      if (!existingNotification) {
+      const [existingNotification, user] = await Promise.all([
+        transaction.notification.findFirst({
+          where: { userId, contestId, type: 'contest_reminder' },
+          select: { id: true },
+        }),
+        transaction.user?.findUnique
+          ? transaction.user.findUnique({ where: { id: userId }, select: { settings: true } })
+          : Promise.resolve(null),
+      ]);
+      const inAppEnabled = user?.settings?.notifications?.inAppContestReminders !== false;
+      if (!existingNotification && inAppEnabled) {
         await transaction.notification.create({
           data: {
             userId,
@@ -175,9 +183,35 @@ async function getUserContestParticipations(userId) {
   });
 }
 
+async function getContestCalendarLink(contestId) {
+  const contest = await prisma.contest.findUnique({ where: { id: contestId } });
+  if (!contest) {
+    const error = new Error('Contest not found.');
+    error.statusCode = 404;
+    throw error;
+  }
+  return {
+    contestId: contest.id,
+    calendarUrl: googleCalendarService.buildGoogleCalendarUrl(contest),
+    event: googleCalendarService.buildContestEventPayload(contest),
+  };
+}
+
+async function syncContestToGoogleCalendar(contestId, accessToken) {
+  const contest = await prisma.contest.findUnique({ where: { id: contestId } });
+  if (!contest) {
+    const error = new Error('Contest not found.');
+    error.statusCode = 404;
+    throw error;
+  }
+  return googleCalendarService.createGoogleCalendarEvent({ accessToken, contest });
+}
+
 module.exports = {
   getUpcomingContests,
   setContestReminder,
   getUserContestParticipations,
   refreshContestCalendar,
+  getContestCalendarLink,
+  syncContestToGoogleCalendar,
 };

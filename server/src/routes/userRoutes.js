@@ -6,6 +6,7 @@
  */
 
 const express = require('express');
+const Joi = require('joi');
 const router = express.Router();
 const userController = require('../controllers/userController');
 const authMiddleware = require('../middleware/authMiddleware');
@@ -30,6 +31,18 @@ router.get(
   userController.getSecurityActivity
 );
 router.get('/me/export', validate(exportQuerySchema, 'query'), userController.exportMe);
+router.post('/me/authenticator/setup', userController.setupAuthenticator);
+router.post(
+  '/me/authenticator/verify',
+  validate(
+    Joi.object({
+      setupToken: Joi.string().trim().min(10).required(),
+      code: Joi.string().trim().pattern(/^\d{6}$/).required(),
+    })
+  ),
+  userController.verifyAuthenticator
+);
+router.delete('/me/authenticator', userController.disableAuthenticator);
 router.delete('/me', validate(accountDeleteSchema), userController.deleteMe);
 
 module.exports = router;

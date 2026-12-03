@@ -62,7 +62,7 @@ export default function Modal({
       <div
         ref={dialogRef}
         className={cn(
-          'relative z-10 w-full bg-surface rounded-xl border border-border shadow-modal animate-slide-up',
+          'relative z-10 w-full bg-app-card rounded-xl border border-app-border shadow-modal animate-slide-up',
           sizes[size],
           className
         )}

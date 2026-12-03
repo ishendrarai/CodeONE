@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import Kbd from '../ui/Kbd';
 import { DEMO_USER } from '../../data/mockUser';
+import { useAuth } from '../../context/AuthContext';
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, shortcut: 'G D' },
@@ -24,6 +25,7 @@ const NAV_ITEMS = [
 ];
 
 export default function Sidebar() {
+  const { user } = useAuth();
   return (
     <aside className="w-56 h-screen sticky top-0 flex flex-col bg-white border-r border-app-border z-30 select-none shrink-0">
       {/* Brand */}

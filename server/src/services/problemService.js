@@ -1,4 +1,4 @@
-﻿/**
+/**
  * src/services/problemService.js
  * Layer: Services / Domain Logic
  * Responsibility: Handles problem catalogue queries, multi-tag AND filtering,
@@ -133,11 +133,23 @@ async function searchCatalogue(userId, filters = {}, pagination = {}) {
 
   if (filters.tab === 'upsolve') {
     andConditions.push({
-      submissions: {
-        some: {
-          platformAccount: { userId },
+      OR: [
+        {
+          submissions: {
+            some: {
+              platformAccount: { userId },
+            },
+          },
         },
-      },
+        {
+          userProblems: {
+            some: {
+              userId,
+              status: { in: ['in_progress', 'review_later'] },
+            },
+          },
+        },
+      ],
     });
     andConditions.push({
       submissions: {

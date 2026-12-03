@@ -13,6 +13,7 @@ import {
   logoutUser,
   refreshSession,
   registerUser,
+  verifyTwoFactorCode,
 } from '../services/authService';
 import { getCurrentUserProfile } from '../services/userService';
 
@@ -36,13 +37,21 @@ interface RegistrationData extends AuthCredentials {
   timezone?: string;
 }
 
+export interface TwoFactorChallenge {
+  requiresTwoFactor: true;
+  method?: 'email' | 'authenticator';
+  challengeToken: string;
+  email: string;
+}
+
 interface AuthContextValue {
   user: AuthUser | null;
   accessToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   updateProfile: (profile: AuthUser) => void;
-  login: (credentials: AuthCredentials) => Promise<AuthUser>;
+  login: (credentials: AuthCredentials) => Promise<AuthUser | TwoFactorChallenge>;
+  verifyTwoFactor: (challengeToken: string, code: string) => Promise<AuthUser>;
   register: (registrationData: RegistrationData) => Promise<AuthUser>;
   logout: () => Promise<void>;
   hydrateOAuthSession: () => Promise<AuthUser>;
@@ -174,9 +183,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (credentials: AuthCredentials) => {
     try {
-      const session = useMockAuth
-        ? createMockSession(credentials.email, credentials.email.split('@')[0] || 'CodeONE User')
-        : parseSession(await loginUser(credentials));
+      if (useMockAuth) {
+        const session = createMockSession(
+          credentials.email,
+          credentials.email.split('@')[0] || 'CodeONE User',
+        );
+        setAccessToken(session.accessToken);
+        setTokenState(session.accessToken);
+        setUser(session.user);
+        setIsLoading(false);
+        return session.user;
+      }
+
+      const payload = await loginUser(credentials);
+      if (payload && typeof payload === 'object' && 'requiresTwoFactor' in payload && payload.requiresTwoFactor) {
+        return payload as TwoFactorChallenge;
+      }
+
+      const session = parseSession(payload);
+      setAccessToken(session.accessToken);
+      setTokenState(session.accessToken);
+      setUser(session.user);
+      setIsLoading(false);
+      return session.user;
+    } catch (error) {
+      clearSession();
+      throw error;
+    }
+  }, [clearSession]);
+
+  const verifyTwoFactor = useCallback(async (challengeToken: string, code: string) => {
+    try {
+      const session = parseSession(await verifyTwoFactorCode({ challengeToken, code }));
       setAccessToken(session.accessToken);
       setTokenState(session.accessToken);
       setUser(session.user);
@@ -256,11 +294,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoading,
       updateProfile,
       login,
+      verifyTwoFactor,
       register,
       logout,
       hydrateOAuthSession,
     }),
-    [user, accessToken, isLoading, updateProfile, login, register, logout, hydrateOAuthSession],
+    [user, accessToken, isLoading, updateProfile, login, verifyTwoFactor, register, logout, hydrateOAuthSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

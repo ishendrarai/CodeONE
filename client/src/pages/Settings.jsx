@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ExternalLink } from 'lucide-react';
+import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert } from '../components/primitives/alert';
 import { Button } from '../components/primitives/button';
@@ -13,12 +13,15 @@ import { useUpdateUserProfile, useUserProfile } from '../hooks/useProfile';
 import { profileTimezoneSchema } from '../schemas/auth.schema';
 import {
   deleteUserAccount,
+  disableAuthenticator,
   exportUserData,
   getActiveSessions,
   getSecurityActivity,
   getUserApiError,
   revokeActiveSession,
   revokeOtherSessions,
+  setupAuthenticator,
+  verifyAuthenticator,
 } from '../services/userService';
 
 const timezoneOptions = ['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])];
@@ -44,6 +47,35 @@ function detectBrowserTimezone() {
   }
 }
 
+function formatDeviceName(userAgent) {
+  if (!userAgent) return null;
+  const ua = String(userAgent);
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Microsoft Edge';
+  else if (/OPR\//i.test(ua) || /Opera/i.test(ua)) browser = 'Opera';
+  else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome/i.test(ua)) browser = 'Safari';
+
+  let os = '';
+  if (/Windows NT/i.test(ua)) os = 'Windows';
+  else if (/Mac OS X/i.test(ua) && !/iPhone|iPad/i.test(ua)) os = 'macOS';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  return os ? `${browser} on ${os}` : browser;
+}
+
+function formatIpAddress(ip) {
+  if (!ip) return 'IP unavailable';
+  const cleaned = String(ip).replace(/^::ffff:/i, '').trim();
+  if (cleaned === '::1' || cleaned === '127.0.0.1') {
+    return '127.0.0.1 (Localhost)';
+  }
+  return cleaned;
+}
+
 export default function Settings() {
   const { user, updateProfile, logout } = useAuth();
   const navigate = useNavigate();
@@ -59,6 +91,11 @@ export default function Settings() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteError, setDeleteError] = useState(null);
+  const [authSetup, setAuthSetup] = useState(null);
+  const [authCode, setAuthCode] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [secretCopied, setSecretCopied] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
   const timezoneInputRef = useRef(null);
   const settings = profile.data?.settings;
   const sessions = useQuery({
@@ -180,7 +217,8 @@ export default function Settings() {
       const url = URL.createObjectURL(file);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `codeone-user-data.${format}`;
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      link.download = `codeone-export-${dateStamp}.${format}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -311,6 +349,217 @@ export default function Settings() {
               <ToggleRow key={key} name={key} label={label} defaultChecked={Boolean(settings?.notifications?.[key])} />
             ))}
           </SettingsForm>
+
+          <Card hover={false} className="space-y-4 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="font-semibold">Two-Factor Authentication (Email)</h2>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      settings?.twoFactorEnabled
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-app-bg text-ink-secondary border border-app-border'
+                    }`}
+                  >
+                    {settings?.twoFactorEnabled ? 'Enabled' : 'Disabled'}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-ink-secondary">
+                  Require a 6-digit verification code sent to your email when signing in with your password.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant={settings?.twoFactorEnabled ? 'outline' : 'default'}
+                disabled={update.isPending}
+                onClick={() =>
+                  save('Two-Factor Authentication', {
+                    settings: { twoFactorEnabled: !settings?.twoFactorEnabled },
+                  })
+                }
+              >
+                {settings?.twoFactorEnabled ? 'Disable Email 2FA' : 'Enable Email 2FA'}
+              </Button>
+            </div>
+            {feedback?.section === 'Two-Factor Authentication' && feedback.message && (
+              <p role="status" className="text-sm text-verdict-ac">{feedback.message}</p>
+            )}
+            {feedback?.section === 'Two-Factor Authentication' && feedback.error && (
+              <Alert variant="destructive">{feedback.error}</Alert>
+            )}
+          </Card>
+
+          <Card hover={false} className="space-y-4 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="font-semibold">Google Authenticator (TOTP)</h2>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      settings?.authenticatorEnabled
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-app-bg text-ink-secondary border border-app-border'
+                    }`}
+                  >
+                    {settings?.authenticatorEnabled ? 'Enabled' : 'Disabled'}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-ink-secondary">
+                  Use Google Authenticator or any TOTP app for 6-digit verification codes without waiting for email.
+                </p>
+              </div>
+              {settings?.authenticatorEnabled ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={authBusy}
+                  onClick={async () => {
+                    setAuthBusy(true);
+                    setFeedback({ section: 'Google Authenticator', pending: true });
+                    try {
+                      await disableAuthenticator();
+                      await queryClient.invalidateQueries({ queryKey: ['users', 'me', user.id] });
+                      setFeedback({ section: 'Google Authenticator', message: 'Google Authenticator disabled.' });
+                    } catch (err) {
+                      setFeedback({
+                        section: 'Google Authenticator',
+                        error: getUserApiError(err, 'Could not disable Google Authenticator.'),
+                      });
+                    } finally {
+                      setAuthBusy(false);
+                    }
+                  }}
+                >
+                  Disable Authenticator
+                </Button>
+              ) : (
+                !authSetup && (
+                  <Button
+                    type="button"
+                    variant="default"
+                    disabled={authBusy}
+                    onClick={async () => {
+                      setAuthBusy(true);
+                      setFeedback(null);
+                      try {
+                        const data = await setupAuthenticator();
+                        setAuthSetup(data);
+                        setAuthCode('');
+                      } catch (err) {
+                        setFeedback({
+                          section: 'Google Authenticator',
+                          error: getUserApiError(err, 'Could not start authenticator setup.'),
+                        });
+                      } finally {
+                        setAuthBusy(false);
+                      }
+                    }}
+                  >
+                    Set up Google Authenticator
+                  </Button>
+                )
+              )}
+            </div>
+
+            {authSetup && !settings?.authenticatorEnabled && (
+              <div className="space-y-4 rounded-lg border border-app-border bg-app-bg p-4">
+                <p className="text-xs text-ink-secondary">
+                  1. Scan this QR code with <strong>Google Authenticator</strong> (or enter the setup key manually):
+                </p>
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(authSetup.otpauthUrl)}`}
+                    alt="Google Authenticator QR code"
+                    width={160}
+                    height={160}
+                    className="rounded-lg border border-app-border bg-white p-2"
+                  />
+                  <div className="space-y-2">
+                    <div className="text-xs font-medium text-ink">Manual Setup Key</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <code className="rounded border border-app-border bg-app-card px-2.5 py-1.5 font-mono text-xs text-ink">
+                        {authSetup.secret}
+                      </code>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(authSetup.secret);
+                          setSecretCopied(true);
+                          setTimeout(() => setSecretCopied(false), 2000);
+                        }}
+                      >
+                        {secretCopied ? 'Copied' : 'Copy Key'}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+                <form
+                  className="flex flex-wrap items-end gap-2"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const trimmed = authCode.trim();
+                    if (!/^\d{6}$/.test(trimmed)) {
+                      setFeedback({ section: 'Google Authenticator', error: 'Enter the 6-digit code from your app.' });
+                      return;
+                    }
+                    setAuthBusy(true);
+                    setFeedback({ section: 'Google Authenticator', pending: true });
+                    try {
+                      await verifyAuthenticator({ setupToken: authSetup.setupToken, code: trimmed });
+                      setAuthSetup(null);
+                      setAuthCode('');
+                      await queryClient.invalidateQueries({ queryKey: ['users', 'me', user.id] });
+                      setFeedback({ section: 'Google Authenticator', message: 'Google Authenticator enabled.' });
+                    } catch (err) {
+                      setFeedback({
+                        section: 'Google Authenticator',
+                        error: getUserApiError(err, 'Invalid 6-digit code. Try again.'),
+                      });
+                    } finally {
+                      setAuthBusy(false);
+                    }
+                  }}
+                >
+                  <div className="w-48">
+                    <Field label="2. Enter 6-digit code" id="authenticator-verify-code">
+                      <Input
+                        id="authenticator-verify-code"
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="123456"
+                        value={authCode}
+                        onChange={(e) => setAuthCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      />
+                    </Field>
+                  </div>
+                  <Button type="submit" variant="default" disabled={authBusy}>
+                    Verify &amp; Enable
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={authBusy}
+                    onClick={() => {
+                      setAuthSetup(null);
+                      setAuthCode('');
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </form>
+              </div>
+            )}
+
+            {feedback?.section === 'Google Authenticator' && feedback.message && (
+              <p role="status" className="text-sm text-verdict-ac">{feedback.message}</p>
+            )}
+            {feedback?.section === 'Google Authenticator' && feedback.error && (
+              <Alert variant="destructive">{feedback.error}</Alert>
+            )}
+          </Card>
         </>
       )}
 
@@ -334,10 +583,15 @@ export default function Settings() {
             <li key={session.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0">
                 <p className="text-sm font-medium">
-                  {session.isCurrent ? 'This device (current session)' : session.userAgent || 'Unknown device'}
+                  {formatDeviceName(session.userAgent) || (session.isCurrent ? 'This device' : 'Unknown device')}
+                  {session.isCurrent && (
+                    <span className="ml-2 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                      Current session
+                    </span>
+                  )}
                 </p>
                 <p className="mt-1 text-xs text-ink-secondary">
-                  {session.ipAddress || 'IP unavailable'} · Last active {formatDate(session.lastSeenAt || session.createdAt)}
+                  {formatIpAddress(session.ipAddress)} · Last active {formatDate(session.lastSeenAt || session.createdAt)}
                 </p>
               </div>
               <Button variant="outline" onClick={() => revokeSession.mutate(session.id)} disabled={revokeSession.isPending}>
@@ -354,32 +608,52 @@ export default function Settings() {
             <h2 className="font-semibold">Security Activity Log</h2>
             <p className="mt-1 text-sm text-ink-secondary">Recent security events for your account.</p>
           </div>
-          <Button variant="outline" onClick={() => activity.refetch()}>Refresh</Button>
-        </div>
-        {activity.isPending && <p role="status" className="text-sm text-ink-secondary">Loading security activity…</p>}
-        {activity.isError && <Alert variant="destructive">{getUserApiError(activity.error, 'Could not load security activity.')}</Alert>}
-        {activity.data?.logs?.length === 0 && <p className="text-sm text-ink-secondary">No security activity recorded.</p>}
-        <ul className="divide-y divide-app-border">
-          {activity.data?.logs?.map((entry) => (
-            <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div>
-                <p className="text-sm font-medium">{entry.action.replace(/_/g, ' ')}</p>
-                <p className="mt-1 text-xs text-ink-secondary">{entry.resourceType} · {formatDate(entry.createdAt)}</p>
-              </div>
-              <span className="text-xs capitalize text-ink-secondary">{entry.status}</span>
-            </li>
-          ))}
-        </ul>
-        {activity.data?.pagination && (
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-ink-secondary">
-              Page {activity.data.pagination.page} of {Math.max(1, activity.data.pagination.pages)}
-            </p>
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={() => setActivityPage((page) => page - 1)} disabled={activityPage <= 1 || activity.isFetching}>Previous</Button>
-              <Button variant="outline" onClick={() => setActivityPage((page) => page + 1)} disabled={activityPage >= activity.data.pagination.pages || activity.isFetching}>Next</Button>
-            </div>
+          <div className="flex items-center gap-2">
+            {activityOpen && (
+              <Button variant="outline" onClick={() => activity.refetch()}>Refresh</Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              aria-expanded={activityOpen}
+              onClick={() => setActivityOpen((prev) => !prev)}
+            >
+              <span>{activityOpen ? 'Hide logs' : 'Show logs'}</span>
+              <ChevronDown
+                size={15}
+                className={`ml-1.5 transition-transform duration-200 ${activityOpen ? 'rotate-180' : ''}`}
+              />
+            </Button>
           </div>
+        </div>
+        {activityOpen && (
+          <>
+            {activity.isPending && <p role="status" className="text-sm text-ink-secondary">Loading security activity…</p>}
+            {activity.isError && <Alert variant="destructive">{getUserApiError(activity.error, 'Could not load security activity.')}</Alert>}
+            {activity.data?.logs?.length === 0 && <p className="text-sm text-ink-secondary">No security activity recorded.</p>}
+            <ul className="divide-y divide-app-border">
+              {activity.data?.logs?.map((entry) => (
+                <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="text-sm font-medium">{entry.action.replace(/_/g, ' ')}</p>
+                    <p className="mt-1 text-xs text-ink-secondary">{entry.resourceType} · {formatDate(entry.createdAt)}</p>
+                  </div>
+                  <span className="text-xs capitalize text-ink-secondary">{entry.status}</span>
+                </li>
+              ))}
+            </ul>
+            {activity.data?.pagination && (
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs text-ink-secondary">
+                  Page {activity.data.pagination.page} of {Math.max(1, activity.data.pagination.pages)}
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={() => setActivityPage((page) => page - 1)} disabled={activityPage <= 1 || activity.isFetching}>Previous</Button>
+                  <Button variant="outline" onClick={() => setActivityPage((page) => page + 1)} disabled={activityPage >= activity.data.pagination.pages || activity.isFetching}>Next</Button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </Card>
 

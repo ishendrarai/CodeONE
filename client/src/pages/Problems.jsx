@@ -326,6 +326,7 @@ export default function Problems() {
           <table className="w-full text-left text-xs font-mono">
             <thead>
               <tr className="border-b border-app-border bg-app-bg text-[10px] uppercase text-ink-muted">
+                <th className="py-2.5 px-3 font-semibold w-12">#</th>
                 <th className="py-2.5 px-4 font-semibold w-10">BM</th>
                 <th className="py-2.5 px-4 font-semibold">Problem Title</th>
                 <th className="py-2.5 px-4 font-semibold">Platform</th>
@@ -339,19 +340,24 @@ export default function Problems() {
             <tbody className="divide-y divide-app-border">
               {loading ? (
                 <tr>
-                  <td colSpan="8" className="py-12 text-center text-ink-muted">
+                  <td colSpan="9" className="py-12 text-center text-ink-muted">
                     Loading problem set...
                   </td>
                 </tr>
               ) : problems.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-12 text-center text-ink-muted">
+                  <td colSpan="9" className="py-12 text-center text-ink-muted">
                     No problems matching filter criteria.
                   </td>
                 </tr>
               ) : (
-                problems.map((p) => (
+                problems.map((p, idx) => (
                   <tr key={p.id} className="hover:bg-app-bg transition-colors">
+                    {/* Serial Number */}
+                    <td className="py-3 px-3 text-ink-muted tabular-nums">
+                      {(page - 1) * 20 + idx + 1}
+                    </td>
+
                     {/* Bookmark Icon */}
                     <td className="py-3 px-4">
                       <button

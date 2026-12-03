@@ -91,9 +91,10 @@ async function exportMe(req, res, next) {
     const isCsv = req.query.format === 'csv';
     const content = isCsv ? userService.toCsv(data) : JSON.stringify(data, null, 2);
     const extension = isCsv ? 'csv' : 'json';
+    const dateStamp = new Date().toISOString().slice(0, 10);
     res.set({
       'Content-Type': isCsv ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8',
-      'Content-Disposition': `attachment; filename="codeone-user-data.${extension}"`,
+      'Content-Disposition': `attachment; filename="codeone-export-${dateStamp}.${extension}"`,
     });
     return res.status(200).send(content);
   } catch (err) {
@@ -111,6 +112,37 @@ async function deleteMe(req, res, next) {
   }
 }
 
+async function setupAuthenticator(req, res, next) {
+  try {
+    const result = await userService.setupAuthenticator(req.user.sub);
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function verifyAuthenticator(req, res, next) {
+  try {
+    const result = await userService.verifyAndEnableAuthenticator(
+      req.user.sub,
+      req.body,
+      requestMetadata(req)
+    );
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function disableAuthenticator(req, res, next) {
+  try {
+    const result = await userService.disableAuthenticator(req.user.sub, requestMetadata(req));
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   getMe,
   updateMe,
@@ -120,4 +152,7 @@ module.exports = {
   getSecurityActivity,
   exportMe,
   deleteMe,
+  setupAuthenticator,
+  verifyAuthenticator,
+  disableAuthenticator,
 };

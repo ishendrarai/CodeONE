@@ -193,7 +193,59 @@ async function sendContestReminderEmail(to, { userName, contestName, platform, s
   return { delivered: true };
 }
 
+async function sendTwoFactorCodeEmail(to, { userName, code }) {
+  const transporter = createTransporter();
+  if (!transporter) {
+    if (process.env.NODE_ENV !== 'test') {
+      console.info(`[EmailService] SMTP not configured; 2FA code for ${to}: ${code}`);
+    }
+    return { delivered: false };
+  }
+
+  const greetingText = userName ? `Hi ${userName},` : 'Hi,';
+  const safeGreeting = escapeHtml(greetingText);
+  const safeCode = escapeHtml(code);
+
+  const html = renderEmailLayout({
+    title: 'Your CodeONE verification code',
+    preheader: `Your CodeONE sign-in verification code is ${code}.`,
+    bodyHtml: `
+      <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#0f172a;">Two-Factor Verification</h1>
+      <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#334155;">
+        ${safeGreeting}
+      </p>
+      <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#334155;">
+        Use the 6-digit verification code below to complete your sign-in to CodeONE. This code expires in <strong>5 minutes</strong>.
+      </p>
+      <div style="margin:20px 0;padding:16px;text-align:center;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">
+        <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:28px;font-weight:700;letter-spacing:6px;color:#0f172a;">${safeCode}</span>
+      </div>
+      <p style="margin:0;font-size:13px;line-height:1.5;color:#64748b;">
+        If you did not attempt to sign in, please reset your password immediately.
+      </p>
+    `,
+  });
+
+  await transporter.sendMail({
+    from: getFromAddress(),
+    to,
+    subject: `${code} is your CodeONE verification code`,
+    text: [
+      greetingText,
+      '',
+      `Your CodeONE verification code is: ${code}`,
+      'This code expires in 5 minutes.',
+      '',
+      'If you did not attempt to sign in, please reset your password immediately.',
+    ].join('\n'),
+    html,
+  });
+
+  return { delivered: true };
+}
+
 module.exports = {
   sendPasswordResetEmail,
   sendContestReminderEmail,
+  sendTwoFactorCodeEmail,
 };

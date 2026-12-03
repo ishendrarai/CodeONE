@@ -1,4 +1,4 @@
-﻿/**
+/**
  * src/services/goalService.js
  * Layer: Services / Domain Logic
  * Responsibility: Tracks daily, weekly, and monthly coding targets and evaluates completion
@@ -175,6 +175,11 @@ async function evaluateGoalsOnActivity(userId) {
     where: { userId, endDate: { gte: todayStart } },
   });
 
+  const user = prisma.user?.findUnique
+    ? await prisma.user.findUnique({ where: { id: userId }, select: { settings: true } })
+    : null;
+  const inAppGoalUpdatesEnabled = user?.settings?.notifications?.inAppGoalUpdates !== false;
+
   const results = [];
   for (const goal of activeGoals) {
     const progress = await calculateGoalProgress(userId, goal.startDate, goal.endDate);
@@ -183,7 +188,7 @@ async function evaluateGoalsOnActivity(userId) {
         where: { id: goal.id },
         data: { current: progress },
       });
-      if (goal.current < goal.target && progress >= goal.target) {
+      if (inAppGoalUpdatesEnabled && goal.current < goal.target && progress >= goal.target) {
         await notificationService
           .createNotification(
             userId,

@@ -23,6 +23,14 @@ export async function loginUser(credentials) {
   return data.data;
 }
 
+export async function verifyTwoFactorCode({ challengeToken, code }) {
+  const { data } = await api.post('/auth/verify-2fa', { challengeToken, code });
+  if (data.data?.accessToken) {
+    setAccessToken(data.data.accessToken);
+  }
+  return data.data;
+}
+
 export async function logoutUser() {
   try {
     await api.post('/auth/logout');

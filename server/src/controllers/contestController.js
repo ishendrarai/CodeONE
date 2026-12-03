@@ -68,9 +68,44 @@ async function getParticipations(req, res, next) {
   }
 }
 
+async function getGoogleCalendarLink(req, res, next) {
+  try {
+    const { contestId } = req.params;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(contestId)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'A valid contest ID is required.' },
+      });
+    }
+    const result = await contestService.getContestCalendarLink(contestId);
+    return res.status(200).json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function addToGoogleCalendar(req, res, next) {
+  try {
+    const { contestId } = req.params;
+    const { accessToken } = req.body || {};
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(contestId)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'A valid contest ID is required.' },
+      });
+    }
+    const result = await contestService.syncContestToGoogleCalendar(contestId, accessToken);
+    return res.status(201).json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getContests,
   getUpcomingContests,
   setReminder,
   getParticipations,
+  getGoogleCalendarLink,
+  addToGoogleCalendar,
 };

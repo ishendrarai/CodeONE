@@ -20,7 +20,9 @@ export default function Analytics() {
 
   const weeklyVelocity = data?.weeklyVelocity || [];
   const verdictData = data?.verdictBreakdown || [];
+  const problemStatusData = data?.problemStatusBreakdown || [];
   const languageData = data?.languageBreakdown || [];
+  const totalTrackedStatuses = problemStatusData.reduce((sum, item) => sum + (item.count || 0), 0);
 
   const totalSubmissions = data?.totalSubmissions || 0;
   const acceptedSubmissions = data?.acceptedSubmissions || 0;
@@ -95,47 +97,97 @@ export default function Analytics() {
         <Card className="p-5 bg-white space-y-4">
           <h2 className="text-sm font-semibold text-ink">Verdict Breakdown</h2>
           {totalSubmissions > 0 ? (
-            <div
-              className="h-64 flex items-center justify-center"
-              role="img"
-              aria-label={`Verdict breakdown: ${verdictData.map((d) => `${d.name} ${d.count}`).join(', ')}`}
-            >
-              <div aria-hidden="true" className="w-full h-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart accessibilityLayer={false}>
-                    <Pie data={verdictData} dataKey="count" nameKey="name" innerRadius={50} outerRadius={80}>
-                      {verdictData.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
+            <>
+              <div
+                className="h-56 flex items-center justify-center"
+                role="img"
+                aria-label={`Verdict breakdown: ${verdictData.map((d) => `${d.name} ${d.count}`).join(', ')}`}
+              >
+                <div aria-hidden="true" className="w-full h-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart accessibilityLayer={false}>
+                      <Pie data={verdictData} dataKey="count" nameKey="name" innerRadius={50} outerRadius={80}>
+                        {verdictData.map((entry) => (
+                          <Cell key={entry.name} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
-            </div>
+              <div className="flex flex-wrap justify-center gap-3 text-xs text-ink-secondary">
+                {verdictData.map((entry) => (
+                  <span key={entry.name} className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: entry.color }} />
+                    {entry.name}: <strong className="text-ink">{entry.count}</strong>
+                  </span>
+                ))}
+              </div>
+            </>
           ) : (
             <p className="text-xs text-ink-secondary py-12 text-center">No submissions synced yet.</p>
           )}
         </Card>
       </div>
 
-      <Card className="p-5 bg-white space-y-3">
-        <h2 className="text-sm font-semibold text-ink">Language Distribution</h2>
-        {languageData.length > 0 ? (
-          <div className="space-y-2">
-            {languageData.map((lang) => (
-              <div key={lang.name} className="flex items-center justify-between text-xs">
-                <span className="font-mono text-ink">{lang.name}</span>
-                <span className="font-mono text-ink-secondary">
-                  {lang.count} ({lang.percentage}%)
-                </span>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card className="p-5 bg-white space-y-4">
+          <h2 className="text-sm font-semibold text-ink">Problem Status Breakdown</h2>
+          {totalTrackedStatuses > 0 ? (
+            <>
+              <div
+                className="h-56 flex items-center justify-center"
+                role="img"
+                aria-label={`Problem status breakdown: ${problemStatusData.map((d) => `${d.name} ${d.count}`).join(', ')}`}
+              >
+                <div aria-hidden="true" className="w-full h-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart accessibilityLayer={false}>
+                      <Pie data={problemStatusData} dataKey="count" nameKey="name" innerRadius={50} outerRadius={80}>
+                        {problemStatusData.map((entry) => (
+                          <Cell key={entry.name} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-xs text-ink-secondary py-4">No language telemetry synced yet.</p>
-        )}
-      </Card>
+              <div className="flex flex-wrap justify-center gap-4 text-xs text-ink-secondary">
+                {problemStatusData.map((entry) => (
+                  <span key={entry.name} className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: entry.color }} />
+                    {entry.name}: <strong className="text-ink">{entry.count}</strong>
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-ink-secondary py-12 text-center">
+              Mark problems as Solved, In Progress, or Review Later to see status distribution.
+            </p>
+          )}
+        </Card>
+
+        <Card className="p-5 bg-white space-y-3">
+          <h2 className="text-sm font-semibold text-ink">Language Distribution</h2>
+          {languageData.length > 0 ? (
+            <div className="space-y-2">
+              {languageData.map((lang) => (
+                <div key={lang.name} className="flex items-center justify-between text-xs">
+                  <span className="font-mono text-ink">{lang.name}</span>
+                  <span className="font-mono text-ink-secondary">
+                    {lang.count} ({lang.percentage}%)
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-ink-secondary py-4">No language telemetry synced yet.</p>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }

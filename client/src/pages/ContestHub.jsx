@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpDown, Bell, BellRing, ExternalLink, Search } from 'lucide-react';
+import { ArrowUpDown, Bell, BellRing, CalendarPlus, ExternalLink, Search } from 'lucide-react';
 import Badge from '../components/ui/Badge';
 import Button from '../components/ui/Button';
 import Card from '../components/ui/Card';
@@ -74,6 +74,36 @@ export default function ContestHub() {
     );
   }
 
+  function getCalendarUrl(contest) {
+    if (contest.calendarUrl) return contest.calendarUrl;
+    const start = new Date(contest.startTime);
+    const end = new Date(start.getTime() + Math.max(0, Number(contest.durationSeconds) || 0) * 1000);
+    const fmt = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+    const params = new URLSearchParams({
+      action: 'TEMPLATE',
+      text: `[${contest.platform}] ${contest.name}`,
+      dates: `${fmt(start)}/${fmt(end)}`,
+      details: contest.url ? `Contest Link: ${contest.url}\nAdded via CodeONE` : 'Added via CodeONE',
+    });
+    if (contest.url) params.set('location', contest.url);
+    return `https://calendar.google.com/calendar/render?${params.toString()}`;
+  }
+
+  function renderCalendarLink(contest) {
+    return (
+      <a
+        href={getCalendarUrl(contest)}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Add ${contest.name} to Google Calendar`}
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-app-border bg-white px-3 text-xs font-medium text-ink-secondary hover:bg-app-hover hover:text-ink"
+      >
+        <CalendarPlus size={14} />
+        Google Calendar
+      </a>
+    );
+  }
+
   function renderReminderButton(contest) {
     return (
       <button
@@ -120,8 +150,9 @@ export default function ContestHub() {
                   durationSeconds={nextContest.durationSeconds}
                 />
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {renderReminderButton(nextContest)}
+                {renderCalendarLink(nextContest)}
                 {nextContest.url && (
                   <a href={nextContest.url} target="_blank" rel="noopener noreferrer">
                     <Button size="sm" rightIcon={<ExternalLink size={12} />}>Open contest</Button>
@@ -233,8 +264,9 @@ export default function ContestHub() {
                       </span>
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
                     {renderReminderButton(contest)}
+                    {renderCalendarLink(contest)}
                     {contest.url && (
                       <a
                         href={contest.url}

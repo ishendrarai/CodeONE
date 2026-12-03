@@ -14,6 +14,8 @@ router.use(authMiddleware);
 
 router.get('/upcoming', contestController.getUpcomingContests);
 router.post('/:contestId/reminder', contestController.setReminder);
+router.get('/:contestId/google-calendar', contestController.getGoogleCalendarLink);
+router.post('/:contestId/google-calendar', contestController.addToGoogleCalendar);
 router.get('/', contestController.getContests);
 router.get('/participations', contestController.getParticipations);
 

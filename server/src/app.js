@@ -19,6 +19,7 @@ const configurePassport = require('./config/passport');
 const prisma = require('./config/database');
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Security HTTP headers
 app.use(helmet());

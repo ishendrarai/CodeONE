@@ -91,11 +91,21 @@ export default function Dashboard() {
           {codeforces && (
             <Button
               size="sm"
+              className="group"
               onClick={() => sync.start.mutate()}
-              loading={sync.start.isPending || sync.isSyncing}
-              leftIcon={<RefreshCw size={12} />}
+              disabled={sync.start.isPending || sync.isSyncing}
+              leftIcon={
+                <RefreshCw
+                  size={12}
+                  className={
+                    sync.start.isPending || sync.isSyncing
+                      ? 'animate-spin'
+                      : 'transition-transform duration-300 group-hover:rotate-180'
+                  }
+                />
+              }
             >
-              Sync Codeforces
+              {sync.start.isPending || sync.isSyncing ? 'Syncing…' : 'Sync Codeforces'}
             </Button>
           )}
         </div>

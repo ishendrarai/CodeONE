@@ -43,7 +43,7 @@ function getInitialAuthError(search: string, stateError?: string) {
 export default function LoginPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { login, isAuthenticated, isLoading } = useAuth();
+  const { login, verifyTwoFactor, isAuthenticated, isLoading } = useAuth();
   const locationState = location.state as {
     authError?: string;
     from?: string;
@@ -57,6 +57,13 @@ export default function LoginPage() {
   const [recoveryNotice, setRecoveryNotice] = useState('');
   const [recoveryDevUrl, setRecoveryDevUrl] = useState('');
   const [recoveryError, setRecoveryError] = useState('');
+  const [twoFactorChallenge, setTwoFactorChallenge] = useState<{
+    challengeToken: string;
+    email: string;
+    method?: 'email' | 'authenticator';
+  } | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [verifying2FA, setVerifying2FA] = useState(false);
 
   const {
     register,
@@ -80,7 +87,16 @@ export default function LoginPage() {
     if (isSubmitting) return;
     setApiError('');
     try {
-      await login(values);
+      const res = await login(values);
+      if (res && 'requiresTwoFactor' in res && res.requiresTwoFactor) {
+        setTwoFactorChallenge({
+          challengeToken: res.challengeToken,
+          email: res.email,
+          method: res.method || 'email',
+        });
+        setTwoFactorCode('');
+        return;
+      }
       navigate('/auth/loading', {
         replace: true,
         state: { from: locationState?.from || '/dashboard', cancelTo: '/login' },
@@ -90,6 +106,32 @@ export default function LoginPage() {
         (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data
           ?.error?.message;
       setApiError(message || 'Unable to sign in. Check your credentials and try again.');
+    }
+  };
+
+  const onVerify2FASubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!twoFactorChallenge || verifying2FA) return;
+    const trimmed = twoFactorCode.trim();
+    if (!/^\d{6}$/.test(trimmed)) {
+      setApiError('Enter the 6-digit verification code sent to your email.');
+      return;
+    }
+    setApiError('');
+    setVerifying2FA(true);
+    try {
+      await verifyTwoFactor(twoFactorChallenge.challengeToken, trimmed);
+      navigate('/auth/loading', {
+        replace: true,
+        state: { from: locationState?.from || '/dashboard', cancelTo: '/login' },
+      });
+    } catch (error) {
+      const message =
+        (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data
+          ?.error?.message;
+      setApiError(message || 'Invalid or expired verification code.');
+    } finally {
+      setVerifying2FA(false);
     }
   };
 
@@ -131,49 +173,89 @@ export default function LoginPage() {
 
         <FormError title="Sign-in failed" message={apiError} />
 
-        <OAuthButtons />
-        <Divider text="or continue with email" />
-
-        <form className="space-y-3.5" onSubmit={handleSubmit(onSubmit)} noValidate>
-          <FormInput
-            id="email"
-            label="Email address"
-            type="email"
-            autoComplete="email"
-            error={errors.email?.message}
-            {...register('email')}
-          />
-
-          <div className="space-y-1.5">
-            <PasswordInput
-              id="password"
-              label="Password"
-              autoComplete="current-password"
-              error={errors.password?.message}
-              {...register('password')}
-            />
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => {
-                  setRecoveryNotice('');
-                  setRecoveryOpen(true);
-                }}
-                className="text-xs font-medium text-[#0875DF] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0875DF] rounded"
-              >
-                Forgot password?
-              </button>
+        {twoFactorChallenge ? (
+          <form className="space-y-4" onSubmit={onVerify2FASubmit} noValidate>
+            <div className="rounded-lg border border-[#CBDCE8] bg-[#EFF7FD] p-3 text-xs text-[#172333]">
+              {twoFactorChallenge.method === 'authenticator' ? (
+                <>Open your <span className="font-semibold">Google Authenticator</span> app and enter the 6-digit code for CodeONE.</>
+              ) : (
+                <>We sent a 6-digit verification code to <span className="font-semibold">{twoFactorChallenge.email}</span>. Enter it below to complete sign-in.</>
+              )}
             </div>
-          </div>
 
-          <PrimaryButton
-            type="submit"
-            isLoading={isSubmitting}
-            icon={<LogIn className="h-4 w-4" aria-hidden="true" />}
-          >
-            Sign in
-          </PrimaryButton>
-        </form>
+            <FormInput
+              id="two-factor-code"
+              label="6-digit verification code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="123456"
+              value={twoFactorCode}
+              onChange={(event) => setTwoFactorCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+            />
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              <SecondaryButton
+                onClick={() => {
+                  setTwoFactorChallenge(null);
+                  setTwoFactorCode('');
+                  setApiError('');
+                }}
+              >
+                Back
+              </SecondaryButton>
+              <PrimaryButton type="submit" isLoading={verifying2FA}>
+                Verify &amp; Sign in
+              </PrimaryButton>
+            </div>
+          </form>
+        ) : (
+          <>
+            <OAuthButtons />
+            <Divider text="or continue with email" />
+
+            <form className="space-y-3.5" onSubmit={handleSubmit(onSubmit)} noValidate>
+              <FormInput
+                id="email"
+                label="Email address"
+                type="email"
+                autoComplete="email"
+                error={errors.email?.message}
+                {...register('email')}
+              />
+
+              <div className="space-y-1.5">
+                <PasswordInput
+                  id="password"
+                  label="Password"
+                  autoComplete="current-password"
+                  error={errors.password?.message}
+                  {...register('password')}
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecoveryNotice('');
+                      setRecoveryOpen(true);
+                    }}
+                    className="text-xs font-medium text-[#0875DF] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0875DF] rounded"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              </div>
+
+              <PrimaryButton
+                type="submit"
+                isLoading={isSubmitting}
+                icon={<LogIn className="h-4 w-4" aria-hidden="true" />}
+              >
+                Sign in
+              </PrimaryButton>
+            </form>
+          </>
+        )}
       </AuthCard>
 
       <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs text-[#586575]">

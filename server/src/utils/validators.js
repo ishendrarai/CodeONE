@@ -112,6 +112,7 @@ const userProfileUpdateSchema = Joi.object({
     timezone: Joi.string().trim().max(64),
     theme: Joi.string().valid('light', 'dark', 'system'),
     dailyGoal: Joi.number().integer().min(1).max(50),
+    twoFactorEnabled: Joi.boolean(),
     privacy: Joi.object({
       profileVisibility: Joi.string().valid('public', 'private'),
       showRatings: Joi.boolean(),

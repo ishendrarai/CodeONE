@@ -55,9 +55,29 @@ async function register(req, res, next) {
 async function login(req, res, next) {
   try {
     const result = await authService.login(req.body, requestMetadata(req));
+    if (result?.requiresTwoFactor) {
+      return res.status(200).json({
+        success: true,
+        data: {
+          requiresTwoFactor: true,
+          method: result.method || 'email',
+          challengeToken: result.challengeToken,
+          email: result.email,
+        },
+      });
+    }
     return sendSession(res, 200, result);
   } catch (err) {
     if (err.retryAfterSeconds) res.set('Retry-After', String(err.retryAfterSeconds));
+    return next(err);
+  }
+}
+
+async function verifyTwoFactor(req, res, next) {
+  try {
+    const result = await authService.verifyTwoFactorLogin(req.body, requestMetadata(req));
+    return sendSession(res, 200, result);
+  } catch (err) {
     return next(err);
   }
 }
@@ -129,6 +149,7 @@ module.exports = {
   register,
   signup: register,
   login,
+  verifyTwoFactor,
   refresh,
   logout,
   oauthComplete,

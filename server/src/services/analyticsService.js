@@ -58,7 +58,7 @@ async function getDashboardSummary(userId) {
     }),
     prisma.userProblem?.findMany
       ? prisma.userProblem.findMany({
-          where: { userId, status: 'solved' },
+          where: { userId },
           include: {
             problem: {
               include: {
@@ -136,9 +136,24 @@ async function getDashboardSummary(userId) {
   }
 
   const manualSolvedEntries = [];
+  const statusCounts = { solved: solvedProblemIds.size, in_progress: 0, review_later: 0, todo: 0 };
+
   for (const up of solvedUserProblems || []) {
-    if (!up.problemId || solvedProblemIds.has(up.problemId)) continue;
+    if (up.status === 'todo') {
+      statusCounts.todo += 1;
+      continue;
+    }
+    if (up.status === 'in_progress') {
+      statusCounts.in_progress += 1;
+      continue;
+    }
+    if (up.status === 'review_later') {
+      statusCounts.review_later += 1;
+      continue;
+    }
+    if (up.status !== 'solved' || !up.problemId || solvedProblemIds.has(up.problemId)) continue;
     solvedProblemIds.add(up.problemId);
+    statusCounts.solved += 1;
     verdictCounts.ac += 1;
 
     const diff = up.problem?.difficulty;
@@ -196,6 +211,18 @@ async function getDashboardSummary(userId) {
     }))
     .sort((a, b) => b.solved - a.solved)
     .slice(0, 12);
+
+  const totalStatuses =
+    statusCounts.solved + statusCounts.in_progress + statusCounts.review_later + statusCounts.todo;
+  const problemStatusBreakdown = [
+    { name: 'Solved', count: statusCounts.solved, color: '#16A34A' },
+    { name: 'In Progress', count: statusCounts.in_progress, color: '#2563EB' },
+    { name: 'Review Later', count: statusCounts.review_later, color: '#D97706' },
+    { name: 'Todo', count: statusCounts.todo, color: '#8E8E93' },
+  ].map((item) => ({
+    ...item,
+    percentage: totalStatuses > 0 ? Math.round((item.count / totalStatuses) * 100) : 0,
+  }));
 
   const totalSubmissions = submissions.length + manualSolvedEntries.length;
   const verdictBreakdown = [
@@ -260,6 +287,7 @@ async function getDashboardSummary(userId) {
     recentSubmissions,
     upcomingContests,
     verdictBreakdown,
+    problemStatusBreakdown,
     languageBreakdown,
     weeklyVelocity,
     sources: accounts.map((a) => ({
