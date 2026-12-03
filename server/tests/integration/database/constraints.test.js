@@ -27,6 +27,9 @@ const EXPECTED_MODELS = [
   'Notification',
   'SyncLog',
   'AuditLog',
+  'CoachConversation',
+  'CoachMessage',
+  'CoachUsageLog',
 ];
 
 describe('Database Constraints Integration Test Suite', () => {
