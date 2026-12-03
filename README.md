@@ -118,7 +118,7 @@ CodeONE never scrapes websites or asks for passwords or session cookies from oth
 | Authentication | Argon2id, short-lived JWT access token, rotating refresh token in an HttpOnly cookie | Secure and revocable sessions |
 | Hardening | Helmet, CORS allowlist, express-rate-limit | Baseline API protection |
 | Scheduled jobs | node-cron | Periodic sync without extra infrastructure |
-| AI coach | Claude API with tool use, called from the server | The agent reads your stats through safe, user-scoped tools |
+| AI coach | Groq API with tool use, called from the server | The agent reads your stats through safe, user-scoped tools |
 | Logging | Pino | Structured, fast logs |
 | Testing | Vitest, Supertest, React Testing Library, Playwright | Unit, API and end-to-end coverage |
 | Tooling | ESLint, Prettier, Husky, GitHub Actions | Consistent code and automated checks |
@@ -198,8 +198,8 @@ Copy `.env.example` to `.env` in both `server/` and `client/` and set your own v
 | `OAUTH_CALLBACK_BASE_URL` | API auth base URL for Google/GitHub callbacks |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google OAuth credentials |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | Optional GitHub OAuth credentials |
-| `ANTHROPIC_API_KEY` | Optional key for Anthropic-powered coaching; a local, activity-grounded response is used when unset |
-| `ANTHROPIC_MODEL` | Optional Anthropic model name (defaults to `claude-sonnet-4-6`) |
+| `GROQ_API_KEY` | Optional Groq API key for the AI coach; a local, activity-grounded response is used when unset |
+| `GROQ_MODEL` | Optional Groq model name |
 
 Refresh tokens are opaque random values stored as SHA-256 hashes in the database; no
 refresh-token signing secret is required. See [API authentication docs](./docs/API.md)

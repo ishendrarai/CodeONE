@@ -70,6 +70,8 @@ export default function Onboarding() {
   const accounts = usePlatformAccounts(user.id);
   const link = useLinkPlatformAccount();
   const unlink = useUnlinkPlatformAccount();
+  const request = useRequestPlatformChallenge();
+  const verify = useVerifyPlatformOwnership();
 
   const [verification, setVerification] = useState(null);
   const [notice, setNotice] = useState('');
