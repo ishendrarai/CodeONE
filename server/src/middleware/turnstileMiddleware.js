@@ -10,21 +10,36 @@ const { logSecurityEvent } = require('../services/auditService');
 
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
+function rejectTurnstile(req, res, statusCode, code, message) {
+  if (req.method === 'GET' && req.accepts('html')) {
+    const frontendUrl = process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:5173';
+    const loginUrl = new URL('/login', frontendUrl);
+    loginUrl.searchParams.set('error', 'turnstile_failed');
+    return res.redirect(loginUrl.toString());
+  }
+  return res.status(statusCode).json({
+    success: false,
+    error: { code, message },
+  });
+}
+
 async function verifyTurnstile(req, res, next) {
   const secret = String(process.env.TURNSTILE_SECRET_KEY || '').trim();
   if (!secret || process.env.NODE_ENV === 'test') {
     return next();
   }
 
-  const token = String(req.body?.turnstileToken || req.headers['cf-turnstile-response'] || '').trim();
+  const token = String(
+    req.body?.turnstileToken || req.query?.turnstileToken || req.headers['cf-turnstile-response'] || ''
+  ).trim();
   if (!token) {
-    return res.status(400).json({
-      success: false,
-      error: {
-        code: 'TURNSTILE_REQUIRED',
-        message: 'Please complete the Cloudflare security verification.',
-      },
-    });
+    return rejectTurnstile(
+      req,
+      res,
+      400,
+      'TURNSTILE_REQUIRED',
+      'Please complete the Cloudflare security verification.'
+    );
   }
 
   try {
@@ -51,25 +66,25 @@ async function verifyTurnstile(req, res, next) {
         metadata: { errorCodes: data?.['error-codes'] || [] },
       }).catch(() => {});
 
-      return res.status(403).json({
-        success: false,
-        error: {
-          code: 'TURNSTILE_FAILED',
-          message: 'Cloudflare verification failed. Please refresh the check and try again.',
-        },
-      });
+      return rejectTurnstile(
+        req,
+        res,
+        403,
+        'TURNSTILE_FAILED',
+        'Cloudflare verification failed. Please refresh the check and try again.'
+      );
     }
 
     return next();
   } catch (err) {
     console.error('[Turnstile] Verification request failed:', err.message);
-    return res.status(503).json({
-      success: false,
-      error: {
-        code: 'TURNSTILE_UNAVAILABLE',
-        message: 'Security verification service is temporarily unavailable. Please try again.',
-      },
-    });
+    return rejectTurnstile(
+      req,
+      res,
+      503,
+      'TURNSTILE_UNAVAILABLE',
+      'Security verification service is temporarily unavailable. Please try again.'
+    );
   }
 }
 

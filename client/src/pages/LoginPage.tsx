@@ -36,6 +36,9 @@ function getInitialAuthError(search: string, stateError?: string) {
     const label = provider === 'github' ? 'GitHub' : provider === 'google' ? 'Google' : 'OAuth';
     return `${label} sign-in is not configured yet. Please sign in with email and password.`;
   }
+  if (error === 'turnstile_failed') {
+    return 'Cloudflare security verification failed. Please complete the check and try again.';
+  }
   if (error === 'oauth') {
     return 'OAuth sign-in failed or was cancelled. Please try again.';
   }
@@ -82,6 +85,12 @@ export default function LoginPage() {
   const [turnstileReset, setTurnstileReset] = useState(0);
   const [recoveryTurnstileToken, setRecoveryTurnstileToken] = useState('');
   const [recoveryTurnstileReset, setRecoveryTurnstileReset] = useState(0);
+
+  useEffect(() => {
+    if (locationState?.twoFactorChallenge) {
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [location.pathname, location.search, locationState?.twoFactorChallenge, navigate]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return undefined;
@@ -209,6 +218,8 @@ export default function LoginPage() {
       setRecoveryNotice(
         res?.message || 'If an account with that email exists, a password reset link has been sent.',
       );
+      setRecoveryTurnstileToken('');
+      setRecoveryTurnstileReset((prev) => prev + 1);
       if (res?.devResetUrl) {
         setRecoveryDevUrl(res.devResetUrl);
       }
@@ -244,7 +255,10 @@ export default function LoginPage() {
           <form className="space-y-4" onSubmit={onVerify2FASubmit} noValidate>
             <div className="rounded-lg border border-[#CBDCE8] bg-[#EFF7FD] p-3 text-xs text-[#172333]">
               {twoFactorChallenge.method === 'authenticator' ? (
-                <>Open your <span className="font-semibold">Google Authenticator</span> app and enter the 6-digit code for CodeONE.</>
+                <>
+                  Open your <span className="font-semibold">Google Authenticator</span> app and enter the 6-digit code for{' '}
+                  <span className="font-semibold">{twoFactorChallenge.email || 'your account'}</span>.
+                </>
               ) : (
                 <>We sent a 6-digit verification code to <span className="font-semibold">{twoFactorChallenge.email}</span>. Enter it below to complete sign-in.</>
               )}
@@ -294,6 +308,7 @@ export default function LoginPage() {
                   setResendNotice('');
                   setResendCooldown(0);
                   setApiError('');
+                  navigate('/login', { replace: true, state: null });
                 }}
               >
                 Back
@@ -305,7 +320,12 @@ export default function LoginPage() {
           </form>
         ) : (
           <>
-            <OAuthButtons />
+            <OAuthButtons
+              turnstileToken={turnstileToken}
+              onRequireTurnstile={() =>
+                setApiError('Please complete the Cloudflare verification before continuing.')
+              }
+            />
             <Divider text="or continue with email" />
 
             <form className="space-y-3.5" onSubmit={handleSubmit(onSubmit)} noValidate>

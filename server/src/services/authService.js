@@ -237,7 +237,7 @@ async function login(credentials, metadata = {}) {
       error.details = { retryAfterSeconds: error.retryAfterSeconds };
       throw error;
     }
-    throw authError('Email or password is incorrect.');
+    throw authError('Invalid email/username or password.');
   }
 
   const passwordHash =

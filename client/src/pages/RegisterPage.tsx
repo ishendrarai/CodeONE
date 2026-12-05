@@ -127,7 +127,12 @@ export default function RegisterPage() {
 
         <FormError title="Registration failed" message={apiError} />
 
-        <OAuthButtons />
+        <OAuthButtons
+          turnstileToken={turnstileToken}
+          onRequireTurnstile={() =>
+            setApiError('Please complete the Cloudflare verification before continuing.')
+          }
+        />
         <Divider text="or sign up with email" />
 
         <form className="space-y-3.5" onSubmit={handleSubmit(onSubmit)} noValidate>

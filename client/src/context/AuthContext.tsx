@@ -239,6 +239,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               password: registrationData.password,
               handle: registrationData.handle,
               timezone: registrationData.timezone,
+              ...(registrationData.turnstileToken
+                ? { turnstileToken: registrationData.turnstileToken }
+                : {}),
             }),
           );
       setAccessToken(session.accessToken);

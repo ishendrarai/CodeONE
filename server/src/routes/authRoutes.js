@@ -102,10 +102,12 @@ router.get(
   '/google',
   authLimiter,
   requireOAuthConfiguration('google'),
+  verifyTurnstile,
   createOAuthState('google'),
   (req, res, next) =>
     passport.authenticate('google', {
       scope: ['profile', 'email'],
+      prompt: 'select_account',
       state: req.oauthState,
       session: false,
     })(req, res, next)
@@ -125,6 +127,7 @@ router.get(
   '/github',
   authLimiter,
   requireOAuthConfiguration('github'),
+  verifyTurnstile,
   createOAuthState('github'),
   (req, res, next) =>
     passport.authenticate('github', {
