@@ -9,6 +9,23 @@ const axios = require('axios');
 const { logSecurityEvent } = require('../services/auditService');
 
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+const SITEVERIFY_TIMEOUT_MS = 8000;
+
+async function postSiteVerify(params) {
+  const payload = params.toString();
+  const options = {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    timeout: SITEVERIFY_TIMEOUT_MS,
+  };
+
+  try {
+    return await axios.post(SITEVERIFY_URL, payload, options);
+  } catch (err) {
+    const isTransient = !err.response || err.response.status >= 500;
+    if (!isTransient) throw err;
+    return axios.post(SITEVERIFY_URL, payload, options);
+  }
+}
 
 function rejectTurnstile(req, res, statusCode, code, message) {
   if (req.method === 'GET' && req.accepts('html')) {
@@ -49,10 +66,7 @@ async function verifyTurnstile(req, res, next) {
       ...(req.ip ? { remoteip: req.ip } : {}),
     });
 
-    const { data } = await axios.post(SITEVERIFY_URL, params.toString(), {
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      timeout: 5000,
-    });
+    const { data } = await postSiteVerify(params);
 
     if (!data?.success) {
       void logSecurityEvent({

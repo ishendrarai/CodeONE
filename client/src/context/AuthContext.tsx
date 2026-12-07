@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { queryClient } from '../lib/queryClient';
 import { getAccessToken, setAccessToken } from '../services/api';
 import {
   loginUser,
@@ -149,6 +150,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccessToken(null);
     setTokenState(null);
     setUser(null);
+    queryClient.clear();
+  }, []);
+
+  const applySession = useCallback((session: SessionResponse) => {
+    queryClient.clear();
+    setAccessToken(session.accessToken);
+    setTokenState(session.accessToken);
+    setUser(session.user);
+    setIsLoading(false);
+    return session.user;
   }, []);
 
   useEffect(() => {
@@ -203,30 +214,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       const session = parseSession(payload);
-      setAccessToken(session.accessToken);
-      setTokenState(session.accessToken);
-      setUser(session.user);
-      setIsLoading(false);
-      return session.user;
+      return applySession(session);
     } catch (error) {
       clearSession();
       throw error;
     }
-  }, [clearSession]);
+  }, [applySession, clearSession]);
 
   const verifyTwoFactor = useCallback(async (challengeToken: string, code: string) => {
     try {
       const session = parseSession(await verifyTwoFactorCode({ challengeToken, code }));
-      setAccessToken(session.accessToken);
-      setTokenState(session.accessToken);
-      setUser(session.user);
-      setIsLoading(false);
-      return session.user;
+      return applySession(session);
     } catch (error) {
       clearSession();
       throw error;
     }
-  }, [clearSession]);
+  }, [applySession, clearSession]);
 
   const register = useCallback(async (registrationData: RegistrationData) => {
     try {
@@ -244,16 +247,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 : {}),
             }),
           );
-      setAccessToken(session.accessToken);
-      setTokenState(session.accessToken);
-      setUser(session.user);
-      setIsLoading(false);
-      return session.user;
+      return applySession(session);
     } catch (error) {
       clearSession();
       throw error;
     }
-  }, [clearSession]);
+  }, [applySession, clearSession]);
 
   const logout = useCallback(async () => {
     try {
@@ -275,12 +274,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error('Unable to restore an authenticated session after OAuth sign-in.');
     }
 
-    setAccessToken(session.accessToken);
-    setTokenState(session.accessToken);
-    setUser(session.user);
-    setIsLoading(false);
-    return session.user;
-  }, []);
+    return applySession(session);
+  }, [applySession]);
 
   const updateProfile = useCallback((profile: AuthUser) => {
     setUser((current) => current?.id === profile.id ? {
